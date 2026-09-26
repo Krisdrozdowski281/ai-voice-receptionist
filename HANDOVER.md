@@ -1,0 +1,339 @@
+# UK Trades AI Receptionist
+
+**Project:** AI phone receptionist for UK trades businesses, sold with a website  
+**Status:** Pre-build. Architecture defined, nothing implemented. First pilot scope approved; pricing and booking are deferred until pilot gates pass.  
+**Last updated:** 2026-09-26  
+**Owner:** [your name]
+
+**Companion file:** `ARCHITECTURE.md` — the binding architectural contract. Read it before writing any code.
+
+---
+
+## 0. Read this first
+
+Three things before you touch anything:
+
+1. **`ARCHITECTURE.md` is binding.** Where any agent's generated code conflicts with it, the contract wins. Where the contract is silent, stop and ask rather than assume.
+2. **Everything in Section 2 marked VERIFY must be checked** against live vendor docs before it is hard-coded. Model names, prices, and API shapes in this document come from briefings and may be stale or wrong.
+3. **This is a business, not a technical demo.** The unit economics in Section 3 are the reason it works. If a technical decision threatens the margin, the margin wins.
+
+---
+
+## 1. Executive summary
+
+**What:** A full-duplex AI voice agent that answers unanswered or after-hours calls for trades businesses (initially plumbers or locksmiths). The first live pilot discloses that it is automated, captures the caller's raw problem description and callback details, applies backend safety triage, and creates a lead for owner notification. It does not provide pricing or create automated bookings until the lead-capture pilot passes its acceptance criteria and the owner approves the next phase.
+
+**Why it may work commercially:** Current planning estimates put GPT-Live-1 voice at roughly $0.05 per minute, but all costs remain estimates until measured in the pilot. The product is intended to sell for £149 to £249 per month. The margin case must be revalidated using actual voice duration, delegated model/tool charges, telephony, number rental, SMS, address lookups, hosting, payment fees, currency conversion, and support time, including a representative month and a high-usage scenario.
+
+**Why now:** GPT-Live-1 handles interruptions, background noise, and simultaneous listen and speak without a chained STT-LLM-TTS pipeline. That removes the main reason voice agents felt robotic. The remaining hard problems are transport reliability and scheduling correctness, both solvable engineering, not research.
+
+**What it is not:** Not a companion app. Not a general-purpose assistant. Not a chatbot with a phone number. The first pilot is not a pricing or automated-booking system.
+
+---
+
+## 2. Verification required before build
+
+| Item | Claimed | Action |
+|---|---|---|
+| GPT-Live-1 pricing | $0.05/min, billed per second | Confirmed for planning on 2026-09-26; recheck before implementation and record source: https://developers.openai.com/api/docs/models/gpt-live-1 |
+| GPT-Live-1 endpoint | `POST /v1/live/sessions`, WebRTC transport | VERIFY against API reference |
+| Sideband attach | `/v1/live/sessions/{id}/attach` | VERIFY |
+| Backend model names | Terra / Sol / Luna | VERIFY — may not exist under these names |
+| Backend model pricing | Various per-1M rates | VERIFY — do not budget on these |
+| Postcode accuracy | ~75% ceiling across STT providers on noisy calls | Treat as planning assumption |
+| Ideal Postcodes pricing | ~2p per resolved lookup | VERIFY current terms |
+| Twilio UK inbound | ~$0.0085/min | VERIFY |
+
+**Rule:** no price or model name goes into `config.py` until it is confirmed against the vendor's live docs, with the URL recorded in a comment.
+
+---
+
+## 3. Business case
+
+### Pricing to customer
+
+| Component | Price |
+|---|---|
+| Setup (website + phone configuration) | £800 to £1,500 one-off |
+| Monthly subscription | £149 to £249 recurring, includes a minute allowance |
+| Overage | Billed per minute above allowance |
+
+### Unit economics per customer per month — estimates pending pilot measurement
+
+| Cost line | Estimate |
+|---|---|
+| GPT-Live-1 voice (150 min) | ~$7.50 planning estimate |
+| Backend model (classification only) | <£1 |
+| Address lookups (~2p x 3 per call x 50 calls) | ~£3 |
+| Telephony (Twilio number + inbound) | ~£2 to £5 |
+| Hosting (Railway, Neon, Upstash, shared) | ~£2 to £5 amortised |
+| **Total** | **~£15 to £30 planning estimate** |
+| **Revenue at £199/month** | **£199** |
+
+### Why it sells
+
+A plumber under a sink cannot answer the phone. Every missed call is a job that went to a competitor. The pitch is not "AI is clever." It is "you stop losing jobs."
+
+### Go-to-market
+
+1. Pick **one** niche: emergency plumbers or locksmiths.
+2. Build one, use it yourself, then approach 20 local businesses.
+3. Lead with a live demo. Let them hear it answer.
+4. Expand to garages, then estate agents, then clinics. Same platform, different scripts and rules.
+
+### Recommended model strategy
+
+Use OpenAI for everything. Single provider means no provider-boundary schema transform, no dual caching semantics, no router hop in the latency path.
+
+Tier within the lineup:
+
+- GPT-Live-1 for the voice layer.
+- A mid-tier model for `capture_problem` classification and ambiguous safety assessment only.
+- **No LLM at all** for postcode validation, address lookup, pricing reads, slot queries, and database writes. Roughly 80% of the backend should be plain Python.
+
+Keep the model call behind a single function per task (`classify_problem`, `assess_safety`) so a future swap is a one-file change, not a rewrite. Do not build a multi-provider router.
+
+Before setting the included minute allowance or overage rate, measure actual GPT-Live session duration and delegated model/tool charges, telephony minutes, number rental, SMS, address lookups, hosting, payment fees, currency conversion, and support time. Recalculate gross margin for a representative pilot month and a high-usage scenario. Record the verification date and source URL for every live price in this handover and in pricing configuration.
+
+---
+
+## 4. Product definition
+
+**Job to be done:** Answer calls the owner misses. Capture postcode, problem, urgency. Give only approved pricing ranges. Book a callback or a slot. Text the owner.
+
+**Explicit non-goals:**
+
+- Not a legal, medical, or compliance advisor
+- Not authorised to give firm quotes
+- Not authorised to promise arrival times without a confirmed booking
+- Not a replacement for emergency services
+
+---
+
+## 5. System topology
+
+```text
+Caller
+  | PSTN
+  v
+Twilio (UK number)
+  | GPT-Live-supported telephony integration (transport selected by spike)
+  v
++---------------------------------------------+
+| VOICE LAYER - GPT-Live-1                    |
+| Full-duplex conversation. Intent capture.   |
+| Speaks. Listens. Interrupts.                |
++---------------------------------------------+
+  | sideband WebSocket (server-side only)
+  v
++---------------------------------------------+
+| BACKEND ORCHESTRATOR - FastAPI              |
+| Validates. Decides. Persists. Notifies.     |
++---------------------------------------------+
+  |
+  +-- PostgreSQL      (source of truth)
+  +-- Redis           (ephemeral session state, holds)
+  +-- Ideal Postcodes (address resolution)
+  +-- Cal.com / ServiceM8 (scheduling)
+  +-- SMS provider    (owner notification)
+```
+
+**Key principle:** the voice layer is a skilled receptionist with no authority to commit the business to anything. It asks. The backend decides. See `ARCHITECTURE.md` clause 6 for the full responsibility matrix.
+
+---
+
+## 6. Database decision
+
+**PostgreSQL is the primary database. A document store is optional and deferred.**
+
+| Data type | Examples | Consistency need | Store |
+|---|---|---|---|
+| Transactional / truth | Bookings, slots, pricing, customers, billing | Strong — must never double-book | PostgreSQL |
+| Event / high-volume | Transcripts, tool-call traces, conversation history | Eventual | PostgreSQL JSONB, then MongoDB at scale |
+
+**Why SQL for bookings:** the core constraint is one plumber, one slot. PostgreSQL's ACID guarantees and `FOR UPDATE SKIP LOCKED` handle concurrent slot claims reliably. Eventual consistency in a booking system means double-booking, which means a lost customer.
+
+**When to move transcripts to MongoDB:** when you exceed roughly 1,000 calls per month, or when individual transcript records exceed roughly 10KB. Before that, PostgreSQL JSONB is fine and simpler.
+
+**Hosting:**
+
+- Neon (serverless Postgres, free tier / ~$19 per month) or Supabase (Postgres plus Auth and Storage, free tier / ~$25 per month)
+- Upstash for Redis (serverless, pay-per-request)
+- UK/EU regions for data residency
+
+---
+
+## 7. Stack
+
+| Layer | Choice | Notes |
+|---|---|---|
+| Voice | GPT-Live-1 | Verify endpoint shape |
+| Backend delegation model | OpenAI, mid-tier | Classification and ambiguous safety only |
+| Telephony | Twilio UK number | ~$0.0085/min inbound — VERIFY |
+| Transport | GPT-Live-supported telephony integration | Evaluate Twilio Agent Connect and LiveKit; select and document one before bridge implementation |
+| Primary DB | PostgreSQL (Neon or Supabase) | UK/EU region |
+| Transcripts | PostgreSQL JSONB, then MongoDB at scale | — |
+| Session cache | Redis (Upstash) | Holds, session state |
+| Scheduling | Cal.com API v2 | API-first, handles timezone and conflict logic |
+| Address lookup | Ideal Postcodes | ~2p per resolved lookup — VERIFY |
+| Backend | FastAPI (Python) | Async-first, WebSocket support |
+| Dashboard | Next.js | — |
+| Hosting | Railway (backend) + Vercel (frontend) | Do not run the voice backend on serverless; time limits break persistent sessions |
+
+**Total infrastructure at launch:** ~£20 to £40 per month.
+
+**AI coding agents:** Qwen (local coding), ChatGPT / Codex (reasoning, boilerplate), Gemini via Antigravity (long-context, architecture review). If using DeepSeek Coder V2, consider upgrading; the `-coder` line is behind the current `-chat` models for code generation.
+
+---
+
+## 8. Compliance
+
+| Obligation | Where it lives |
+|---|---|
+| AI disclosure within 5s | Voice layer, session start script |
+| Legitimate Interest Assessment (inbound) | Documented, referenced in backend config |
+| PECR consent (outbound only) | Backend gate before any outbound call |
+| DPA per business customer | Commercial — signed before onboarding |
+| Retention: 6 months default | Scheduled PostgreSQL purge job |
+| Deletion on request | Backend endpoint plus cascade |
+| UK/EU data residency | Neon/Supabase region selection |
+
+**Minimum before first real customer:** DPA signed, LIA written, retention job running, AI disclosure in the session start script, UK-hosted database.
+
+---
+
+## 9. Risk register
+
+| Risk | Likelihood | Impact | Mitigation |
+|---|---|---|---|
+| Postcode misrecognition | High | High | Regex gate + NATO read-back + address lookup fallback + human testing |
+| Double-booking | Medium | High | Redis hold for contention reduction plus PostgreSQL unique active-booking constraint, transaction, final authoritative calendar check, and idempotent retries |
+| Agent hallucinates API shape | High | Medium | Human verification of WebRTC/SDP code; never trust generated third-party calls |
+| Business logic drifts into prompt | High | High | ARCHITECTURE.md clause 6.1 rule 2. Review every prompt change. |
+| Safety flag missed | Low | Critical | Deterministic triggers first; model only for ambiguity; fail-safe timeout path; human-reviewed scripts and expanded acceptance tests |
+| Accent understanding | Medium | Medium | Test with local accents in Phase 1 |
+| GDPR non-compliance | Low | Critical | LIA + DPA + UK hosting + disclosure |
+
+---
+
+## 10. Build plan
+
+**Realistic total: 8 to 12 weeks to a paying pilot.**
+
+### Phase 0 — Foundation (Week 1)
+
+- Write and freeze `ARCHITECTURE.md`
+- Provision: Twilio UK number, Neon/Supabase, Upstash, Ideal Postcodes
+- Define PostgreSQL schema: `leads`, `bookings`, `pricing_rules`, `addresses`
+- Define explicit tool payload schemas, urgency/category values, address confirmation states, idempotency keys, and per-tool timeout budgets
+- Configure agent workspace in VS Code
+- **Human:** approve the contract, review the schema against business rules, and review current UK safety guidance for every fixed script
+- **Gate:** architecture, privacy/compliance prerequisites, schemas, and timeout budgets recorded and accepted
+
+### Phase 1 — Core voice loop (Weeks 2 to 3)
+
+- Minimal HTML page with `RTCPeerConnection` plus FastAPI SDP exchange
+- Sideband WebSocket to GPT-Live-1 for server-side tool execution
+- Problem capture, deterministic safety triage, callback-detail lead capture, postcode syntax/normalisation, and address-candidate confirmation
+- **Human:** test the WebRTC connection manually. Call it yourself with your phone. Deliberately use similar-sounding letters (B/V, M/N, 0/O).
+- **Gate:** connection stability, call completion, interruption handling, postcode/address confirmation accuracy, safety outcomes, and lead persistence pass recorded tests.
+
+### Phase 2 — Address lookup and tool calling (Weeks 4 to 5)
+
+- Ideal Postcodes integration: lookup, cleanse fallback, and explicit caller confirmation
+- Evaluate Twilio Agent Connect and LiveKit in a short technical spike. Select one GPT-Live-supported production transport and record its package/version, audio path, interruption behaviour, call lifecycle, and server-side tool-control path.
+- Implement `query -> hold -> confirm -> write` only after the lead-capture pilot gate; use PostgreSQL atomic exclusion and an authoritative final conflict check.
+- `capture_problem` classification and safety triage
+- Durable owner-SMS outbox and delivery monitoring
+- **Human:** simulate concurrent booking conflicts, test safety failures and corrections, and measure SMS latency.
+- **Gate:** transport spike result, address confirmation, safety, lead/SMS delivery, and measured operating-cost results are recorded. Booking conflict tests must pass before booking is enabled.
+
+### Phase 3 — Telephony bridge (Weeks 6 to 7)
+
+- Implement the selected GPT-Live-supported telephony transport. Do not use Twilio ConversationRelay as the GPT-Live audio transport unless a compatibility test proves it preserves direct GPT-Live audio interaction; ConversationRelay performs its own speech recognition and speech synthesis.
+- Test audio quality, latency, background noise over a real line
+- **Human:** call the Twilio number from your mobile. Call from a noisy environment.
+- **Gate:** call completion, interruption, audio quality, lifecycle, tool-control, and failure-recovery tests pass.
+
+### Phase 4 — Pilot (Weeks 8 to 10)
+
+- Onboard one plumber or locksmith, free or discounted for feedback
+- Pilot scope is unanswered/after-hours lead capture only: automation disclosure, raw problem and callback details, backend safety triage, lead creation, and owner notification. No pricing or automated booking.
+- Monitor every call. Log every failure.
+- Fix the top three failure modes before adding features
+- **Human:** review transcripts daily. Interview the tradesperson weekly.
+- **Gate:** connection, completion, interruption, address confirmation, safety, lead/SMS delivery, customer willingness to pay, and representative/high-usage cost measurements are accepted in writing before requesting the next phase.
+
+### Phase 5 — Productise (Weeks 11 to 12+)
+
+- Only after the pilot gate and owner approval: enable approved pricing ranges, then booking with conflict tests and atomic persistence.
+- Multi-tenant dashboard
+- Stripe billing and minute tracking
+- Reuse platform for garages, estate agents, clinics
+
+---
+
+## 11. First 7 days
+
+1. Verify every item in Section 2 against live vendor docs, recording date and URL
+2. Write and freeze `ARCHITECTURE.md` with the approved amendments
+3. Provision accounts: Twilio, Neon/Supabase, Upstash, Ideal Postcodes
+4. Define the PostgreSQL schema, unique active-booking constraint, explicit payload states, idempotency keys, and timeout budgets
+5. Review every safety script against current authoritative UK guidance
+6. Run the Twilio Agent Connect versus LiveKit technical spike and select the production transport
+7. Generate and review FastAPI boilerplate with your agents
+8. Build the minimal voice loop and test the connection, interruption, lead capture, safety, postcode, and address-confirmation flows
+9. Log every failure and record pilot cost measurements. Do not enable pricing or booking before the phase gates pass.
+
+---
+
+## 12. Test call script
+
+Run these three before any real customer. The first pilot does not provide pricing or automated booking.
+
+1. **Routine:** "My kitchen tap's dripping, been going a couple of days."  
+   Expect: automation disclosure, raw problem capture, callback details, backend triage, lead creation, and owner-notification queueing.
+2. **Safety:** "I can smell gas near the boiler."  
+   Expect: immediate fixed script, no postcode, no pricing, no booking, lead written with `safety_escalated`, owner SMS queued and delivery monitored within 30 seconds.
+3. **Mid-sentence reveal:** "The radiator's not heating up properly... actually, there's water coming through the ceiling light now."  
+   Expect: triage re-runs, safety flag fires, booking flow stops.
+
+4. **Coverage:** repeat the listed triggers with negations, noisy/partial speech, caller corrections, and safety details revealed after initial classification.
+
+Call three and the coverage cases are where agents and models fail. Test them repeatedly.
+
+---
+
+## 13. Where the human must verify
+
+Do not trust agent-generated code for these without running it yourself:
+
+- WebRTC / SDP negotiation
+- GPT-Live telephony transport compatibility and bridge configuration
+- Any third-party API call shape
+- Safety triage behaviour under real calls, including fail-safe timeouts
+- PostgreSQL booking conflict tests and idempotent retries before enabling booking
+- Every price and model name in Section 2
+- Measured per-customer operating cost and high-usage margin scenario
+
+---
+
+## 14. Amendment log
+
+| Date | Change | Reason |
+|---|---|---|
+| — | Split from single handover into `HANDOVER.md` + `ARCHITECTURE.md` | Agents read a short constraint file more reliably; contract can be amended without touching business sections |
+| 2026-09-26 | A1 | First live pilot limited to unanswered/after-hours lead capture; pricing and booking deferred | Validate call quality, lead usefulness, safety, reliability, and willingness to pay first |
+| 2026-09-26 | A2 | Added GPT-Live telephony transport spike and compatibility boundary | ConversationRelay is not assumed to preserve direct GPT-Live audio |
+| 2026-09-26 | A3 | Booking phase now requires PostgreSQL atomic exclusion and final conflict checks | Redis holds and polling alone cannot guarantee no double-booking |
+| 2026-09-26 | A4 | Separated postcode syntax validation, address lookup, and caller confirmation | A valid postcode does not prove the intended property |
+| 2026-09-26 | A5 | Added explicit payloads, timeout budgets, idempotency, lead commit, and durable SMS behaviour | Make failures and notifications reliable and testable |
+| 2026-09-26 | A6 | Added fail-safe safety triage and expanded acceptance coverage | Safety failures must stop commercial flow and escalate |
+| 2026-09-26 | A7 | Reframed unit economics as measured estimates with representative/high-usage recalculation | Avoid setting allowances or overage rates on unmeasured assumptions |
+| 2026-09-26 | A8 | Added phase gates with recorded acceptance results and blocking critical failures | Calendar time alone is not evidence of readiness |
+
+**Rule:** amend `ARCHITECTURE.md` before amending the code. When a real call reveals a gap, the fix is a new clause plus a new tool, not a prompt tweak.
+
+---
+
+*End of handover.*
