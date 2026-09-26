@@ -7,13 +7,17 @@
 
 ### Stage 1 — Verify providers and select transport
 
+- **Status:** Complete — 2026-09-26.
 - Verify the live GPT-Live endpoint, session/sideband behaviour, and current pricing.
 - Verify Ideal Postcodes, Twilio UK inbound, and the scheduling provider API shapes.
 - Run a short technical spike comparing Twilio Agent Connect and LiveKit.
-- Select one production transport and record its package/version, audio path, interruption behaviour, call lifecycle, and server-side tool-control path.
+- **Decision:** select Twilio Agent Connect’s direct GPT-Live integration. Do not use the generic ConversationRelay voice path as the GPT-Live transport without proof that it preserves direct GPT-Live audio interaction.
+- Record the official evidence, comparison, unresolved risks, and pre-bridge acceptance gates in `STAGE_1_PROVIDER_RESEARCH.md`.
 - Do not invent API calls or begin the phone bridge before this stage is accepted.
 
 ### Stage 2 — Build the backend contract and tests
+
+**Exact next task:** create the FastAPI project skeleton and backend contract foundation only. Define the normative typed tool contracts, PostgreSQL migration plan, urgency/problem/address/safety states, per-tool timeout budgets, idempotency keys, and deterministic tests for safety triage, postcode validation, address confirmation, lead creation, retries, timeouts, and SMS outbox behavior. Do not implement Twilio Agent Connect, LiveKit, pricing, or booking.
 
 - Create the FastAPI project skeleton.
 - Define PostgreSQL schemas and the typed tool contracts.

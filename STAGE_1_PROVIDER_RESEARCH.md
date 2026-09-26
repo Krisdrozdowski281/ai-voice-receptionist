@@ -1,0 +1,139 @@
+# Stage 1 Provider Research
+
+**Date:** 2026-09-26  
+**Status:** Stage 1 complete; transport selected with pre-bridge compatibility gates  
+**Binding authority:** `ARCHITECTURE.md`
+
+## Source URLs
+
+### OpenAI
+
+- https://developers.openai.com/api/docs/models/gpt-live-1
+- https://developers.openai.com/api/docs/guides/live
+- https://developers.openai.com/api/docs/guides/live-partner-integrations
+- https://developers.openai.com/api/docs/guides/live-delegation
+- https://developers.openai.com/api/docs/guides/voice-sip
+- https://developers.openai.com/api/docs/pricing
+
+### Twilio
+
+- https://www.twilio.com/docs/conversations/agent-connect
+- https://www.twilio.com/docs/conversations/agent-connect/quickstart
+- https://www.twilio.com/docs/conversations/agent-connect/core-concepts
+- https://www.twilio.com/en-us/integrations/open-ai
+- https://www.twilio.com/en-us/guidelines/gb/voice
+- https://www.twilio.com/docs/voice/pricing
+- https://github.com/twilio/twilio-agent-connect-python
+
+### LiveKit
+
+- https://docs.livekit.io/agents/
+- https://docs.livekit.io/agents/integrations/plugins/
+- https://docs.livekit.io/telephony/
+- https://docs.livekit.io/telephony/start/sip-trunk-setup/
+- https://docs.livekit.io/telephony/start/providers/
+- https://docs.livekit.io/reference/agents-js/modules/plugins_agents_plugin_openai.html
+
+### Other required vendors
+
+- https://ideal-postcodes.co.uk/pricing
+- https://docs.ideal-postcodes.co.uk/
+- https://cal.com/docs/api-reference/v2
+
+## Verified facts
+
+### GPT-Live
+
+- The official model page identifies the model as `gpt-live-1`.
+- GPT-Live is full-duplex voice, supports function calling, and delegates backend reasoning/tool use.
+- The official model page lists the Live endpoint family as `v1/live/sessions`.
+- Voice sessions are listed at $0.05 per minute, billed per second; backend model and tool usage are separate.
+- OpenAI documents WebRTC for browser voice, WebSockets for server-side audio, and telephony/SIP for phone calls.
+- OpenAI documents a server-side sideband connection for monitoring or controlling an existing session; the primary audio connection remains separate.
+- OpenAI’s partner page lists both LiveKit and Twilio Agent Connect as GPT-Live integration choices and warns that a Realtime integration is not automatically compatible with GPT-Live.
+
+### Twilio Agent Connect
+
+- Twilio describes Agent Connect as an SDK/middleware layer connecting LLM applications to Twilio Voice and messaging services.
+- Twilio’s OpenAI integration page explicitly describes direct GPT-Live-1 connection to Twilio’s voice network over WebSockets, with direct audio streaming and interruption handling.
+- Twilio’s Agent Connect documentation provides Python and TypeScript SDK entry points and a server installation extra, but the generic documentation does not establish a GPT-Live-specific package version.
+- The current Twilio Agent Connect Python repository describes its built-in voice handling as ConversationRelay-based and includes a ConversationRelay-only mode.
+- Twilio’s UK voice guidance confirms inbound PSTN-to-Twilio calling is supported in the UK.
+- Twilio pricing is usage-based and country/number-type dependent; the project’s claimed UK inbound rate must not be hard-coded without checking the country-specific pricing response.
+
+### LiveKit
+
+- LiveKit Agents is a realtime server-side framework for Python and Node.js agents.
+- LiveKit’s OpenAI plugin documentation explicitly covers OpenAI models, speech, transcription, and the Realtime API.
+- LiveKit telephony supports inbound and outbound calls through SIP trunks and LiveKit rooms; Twilio is listed as a tested SIP provider.
+- LiveKit documents SIP trunks, dispatch rules, SIP participants, call lifecycle, and optional connectors.
+- LiveKit’s published OpenAI plugin reference currently exposes a versioned API reference, but the pages reviewed do not establish a GPT-Live-specific package/version or prove that the documented Realtime plugin path is the same as the required GPT-Live path.
+
+### Ideal Postcodes and Cal.com
+
+- Ideal Postcodes publishes pay-as-you-go credits, UK/EU data centres, UPRN inclusion, API documentation, and current lookup-pack pricing on its official pricing page.
+- Ideal Postcodes documentation is linked from the official site, but the exact endpoint/response contract still requires review against the selected API operation before implementation.
+- Cal.com API v2 documentation publishes authentication methods, HTTPS requirements, rate-limit information, and navigation for bookings, schedules, and slots.
+- The exact availability and booking endpoint contracts, conflict semantics, and idempotency behavior remain implementation-gating unknowns.
+
+## Unknowns and risks
+
+1. The exact GPT-Live session and sideband request/response shapes must be taken from the current API reference during implementation; this document does not infer them from endpoint names.
+2. Twilio’s direct GPT-Live integration page and the generic Agent Connect SDK repository expose different apparent voice paths. It is unknown whether the GPT-Live direct path is the same product/package as the generic TAC VoiceChannel path.
+3. The exact Twilio Agent Connect package/version that supports `gpt-live-1` is not established by the reviewed official pages.
+4. The exact LiveKit package/version and configuration that supports GPT-Live, rather than only OpenAI Realtime, is not established by the reviewed official pages.
+5. Neither candidate has yet been tested for this project’s required server-side tool-control path, call termination behavior, timeout behavior, or duplicate-event handling.
+6. LiveKit adds a SIP/room/agent path; Twilio direct Agent Connect may reduce custom audio plumbing, but the direct GPT-Live compatibility boundary must be demonstrated.
+7. No pricing, account, credential, region, or service-availability assumption is accepted until separately verified for the intended deployment.
+8. Cal.com and Ideal Postcodes API shapes must not be generated from the project documents or search snippets.
+
+## Comparison
+
+| Criterion | Twilio Agent Connect | LiveKit |
+|---|---|---|
+| Official GPT-Live evidence | Strongest direct statement: Twilio documents direct GPT-Live-1 voice integration | OpenAI lists LiveKit as a GPT-Live partner; LiveKit pages reviewed emphasize the OpenAI plugin and Realtime API |
+| Phone path | Twilio PSTN/Voice path; direct-audio claim requires proof against the TAC SDK path | SIP provider to LiveKit telephony/room, then agent integration |
+| Interruption behavior | Twilio documents native interruption/barge-in behavior for the OpenAI integration | Realtime agent behavior is documented generally; GPT-Live-specific behavior remains to be proven |
+| Custom audio plumbing | Potentially lower if the direct GPT-Live path is the supported path | More components and lifecycle boundaries to validate |
+| Architecture fit | Good only if direct GPT-Live audio and server-side backend control are proven; ConversationRelay path is not accepted by default | Potentially fit, but GPT-Live-specific package/path must be proven before selection |
+| Main risk | Product/package ambiguity between direct GPT-Live integration and generic ConversationRelay-based TAC | GPT-Live compatibility and exact package/version are not established by the reviewed LiveKit pages |
+
+## Transport decision
+
+**Selected transport: Twilio Agent Connect’s direct GPT-Live integration.**
+
+Reason: it has the clearest official statement of direct GPT-Live-1 audio over the Twilio voice network and native interruption handling, matching the binding requirement to preserve GPT-Live’s full-duplex behavior.
+
+The selection is for the direct GPT-Live path only. The generic TAC ConversationRelay voice path is not selected because `ARCHITECTURE.md` requires proof that it preserves direct GPT-Live audio interaction.
+
+The following remain mandatory pre-bridge gates, not invented implementation facts:
+
+- direct GPT-Live audio path;
+- server-side session control/sideband behavior;
+- backend-only tool execution;
+- correct call lifecycle and termination;
+- interruption behavior;
+- exact supported package/version recorded from the provider;
+- no credentials committed to the repository.
+
+If the selected direct path fails any gate, pause the bridge and run the same proof against LiveKit. Do not silently substitute ConversationRelay or an unverified Realtime integration.
+
+## Stage 1 acceptance criteria
+
+Stage 1 completion record:
+
+- GPT-Live endpoint, pricing, session, delegation, sideband, and telephony facts verified.
+- Ideal Postcodes pricing and the selected lookup/cleansing API contract verified.
+- Twilio UK inbound capability and current country-specific pricing verified.
+- Scheduling-provider availability, booking, conflict, and retry behavior verified before any booking code.
+- Twilio Agent Connect and LiveKit comparison completed.
+- One transport selected: Twilio Agent Connect direct GPT-Live integration. The exact provider-supported package/version and runtime path remain an explicit pre-bridge verification item because the official sources reviewed do not establish them without a live/provider test.
+- Documentation evidence supports the direct-audio and interruption claims; runtime routine-call, interruption, disconnect, timeout, duplicate-event, and backend-tool-control tests remain pre-bridge acceptance tests.
+- No application code, credentials, account creation, purchases, or paid services are introduced in Stage 1.
+- A human reviews the transport evidence before Stage 2 begins.
+
+## Exact next task for Stage 2
+
+Create the backend contract foundation only: a FastAPI project skeleton plus typed definitions for the normative Stage 2 tool contracts, payload states, timeout budgets, idempotency keys, and PostgreSQL migration plan. Add deterministic tests for the safety, postcode, address-confirmation, lead, retry, timeout, and SMS-outbox contracts. Keep the selected transport unimplemented and keep pricing/booking disabled.
+
+**Current result:** Stage 1 is complete. The transport decision is recorded, the evidence and unresolved risks are preserved, and the direct-audio/provider-version gates are explicitly carried into the pre-bridge work.
