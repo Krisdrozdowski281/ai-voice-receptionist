@@ -29,6 +29,7 @@
 
 - https://docs.livekit.io/agents/
 - https://docs.livekit.io/agents/integrations/plugins/
+- https://docs.livekit.io/agents/models/realtime/plugins/gpt-live/
 - https://docs.livekit.io/telephony/
 - https://docs.livekit.io/telephony/start/sip-trunk-setup/
 - https://docs.livekit.io/telephony/start/providers/
@@ -67,7 +68,14 @@
 - LiveKit’s OpenAI plugin documentation explicitly covers OpenAI models, speech, transcription, and the Realtime API.
 - LiveKit telephony supports inbound and outbound calls through SIP trunks and LiveKit rooms; Twilio is listed as a tested SIP provider.
 - LiveKit documents SIP trunks, dispatch rules, SIP participants, call lifecycle, and optional connectors.
-- LiveKit’s published OpenAI plugin reference currently exposes a versioned API reference, but the pages reviewed do not establish a GPT-Live-specific package/version or prove that the documented Realtime plugin path is the same as the required GPT-Live path.
+- Before the follow-up verification, the general LiveKit OpenAI plugin pages did not establish a GPT-Live-specific package/path; the dedicated GPT-Live guide now establishes the supported package constraint, while the exact resolved version and phone runtime remain open.
+
+### Follow-up verification
+
+- LiveKit now publishes an official GPT-Live-specific plugin guide. It identifies GPT-Live as a full-duplex model, distinguishes it from the OpenAI Realtime API, and documents a Python installation constraint of `livekit-agents[openai]~=1.8`.
+- The LiveKit GPT-Live guide documents `GPTLiveModel`, default voice model `gpt-live-1`, Responses delegation, server-driven turns, model-controlled barge-in, and separate backend reasoning/tool work.
+- LiveKit’s OpenAI integration overview explicitly recommends GPT-Live for new agents and documents LiveKit SIP support for telephony. This makes LiveKit a documented GPT-Live fallback, not merely an unverified Realtime integration.
+- The exact resolved package version, Twilio SIP configuration, call lifecycle, and runtime tool-control behavior still require the pre-bridge test gate. No credentials were used for this verification.
 
 ### Ideal Postcodes and Cal.com
 
@@ -91,12 +99,12 @@
 
 | Criterion | Twilio Agent Connect | LiveKit |
 |---|---|---|
-| Official GPT-Live evidence | Strongest direct statement: Twilio documents direct GPT-Live-1 voice integration | OpenAI lists LiveKit as a GPT-Live partner; LiveKit pages reviewed emphasize the OpenAI plugin and Realtime API |
+| Official GPT-Live evidence | Strong direct statement: Twilio documents direct GPT-Live-1 voice integration | LiveKit now documents a GPT-Live-specific plugin, including `GPTLiveModel`, delegation, and interruption semantics |
 | Phone path | Twilio PSTN/Voice path; direct-audio claim requires proof against the TAC SDK path | SIP provider to LiveKit telephony/room, then agent integration |
-| Interruption behavior | Twilio documents native interruption/barge-in behavior for the OpenAI integration | Realtime agent behavior is documented generally; GPT-Live-specific behavior remains to be proven |
+| Interruption behavior | Twilio documents native interruption/barge-in behavior for the OpenAI integration | The GPT-Live guide documents model-controlled barge-in; phone-line behavior still requires runtime testing |
 | Custom audio plumbing | Potentially lower if the direct GPT-Live path is the supported path | More components and lifecycle boundaries to validate |
 | Architecture fit | Good only if direct GPT-Live audio and server-side backend control are proven; ConversationRelay path is not accepted by default | Potentially fit, but GPT-Live-specific package/path must be proven before selection |
-| Main risk | Product/package ambiguity between direct GPT-Live integration and generic ConversationRelay-based TAC | GPT-Live compatibility and exact package/version are not established by the reviewed LiveKit pages |
+| Main risk | Product/package ambiguity between direct GPT-Live integration and generic ConversationRelay-based TAC | Exact resolved package version and Twilio SIP/runtime behavior still require the bridge gate |
 
 ## Transport decision
 
@@ -137,3 +145,7 @@ Stage 1 completion record:
 Create the backend contract foundation only: a FastAPI project skeleton plus typed definitions for the normative Stage 2 tool contracts, payload states, timeout budgets, idempotency keys, and PostgreSQL migration plan. Add deterministic tests for the safety, postcode, address-confirmation, lead, retry, timeout, and SMS-outbox contracts. Keep the selected transport unimplemented and keep pricing/booking disabled.
 
 **Current result:** Stage 1 is complete. The transport decision is recorded, the evidence and unresolved risks are preserved, and the direct-audio/provider-version gates are explicitly carried into the pre-bridge work.
+
+## Follow-up evidence — 2026-09-26
+
+The LiveKit GPT-Live-specific guide was verified after the original Stage 1 record. It reduces the LiveKit compatibility uncertainty, but does not change the selected Twilio direct GPT-Live target. It strengthens the documented fallback if the Twilio direct-audio/package gate fails.

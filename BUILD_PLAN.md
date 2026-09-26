@@ -1,6 +1,6 @@
 # UK Trades AI Receptionist — Build Plan
 
-**Status:** Planning only. No application code has been created yet.
+**Status:** Stage 1 complete; Stage 2 contract foundation not started.
 **Authority:** `ARCHITECTURE.md` is binding. `HANDOVER.md` contains the business and phase requirements.
 
 ## Five approved build stages
@@ -19,11 +19,15 @@
 
 **Exact next task:** create the FastAPI project skeleton and backend contract foundation only. Define the normative typed tool contracts, PostgreSQL migration plan, urgency/problem/address/safety states, per-tool timeout budgets, idempotency keys, and deterministic tests for safety triage, postcode validation, address confirmation, lead creation, retries, timeouts, and SMS outbox behavior. Do not implement Twilio Agent Connect, LiveKit, pricing, or booking.
 
+**Qwen handoff:** implement the Pydantic contract module and its tests first. Cover all 14 normative clause-7 tools, the required `create_lead.payload` fields, allowed urgency/category/address states, timeout failure envelopes, and idempotency-key requirements. Do not add tools or perform database, vendor, telephony, pricing, booking, or credential work. Stop after the contract tests pass for Codex review.
+
 - Create the FastAPI project skeleton.
 - Define PostgreSQL schemas and the typed tool contracts.
 - Add urgency, problem-category, address-state, safety-state, timeout, and idempotency definitions.
 - Add deterministic tests for safety triage, postcode validation, address confirmation, lead creation, retries, timeouts, and SMS outbox behaviour.
 - Add the PostgreSQL atomic active-booking constraint, but keep booking disabled in the first pilot.
+
+The existing committed foundation (`app/postcode.py`, `app/config.py`, and `tests/test_postcode.py`) is partial support only; it does not count as completion of Stage 2.
 
 ### Stage 3 — Build the minimal voice loop
 
