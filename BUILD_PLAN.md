@@ -17,7 +17,7 @@
 
 ### Stage 2 — Build the backend contract and tests
 
-**Progress:** the contract milestone is complete locally: all 14 normative clause-7 tools have typed request/response contracts; `create_lead.payload`, status enums, timeout and failure envelopes, idempotency validation, and the PostgreSQL boundary plan are recorded. The health-only FastAPI shell exposes only `/health`, with docs/OpenAPI routes disabled. The pure `validate_postcode` handler uses the existing postcode gate and typed envelopes, without adding an HTTP route. The full suite passes 24 tests. No live migration or provider integration has been implemented.
+**Progress:** the contract milestone is complete locally: all 14 normative clause-7 tools have typed request/response contracts; `create_lead.payload`, status enums, timeout and failure envelopes, idempotency validation, and the PostgreSQL boundary plan are recorded. The health-only FastAPI shell exposes only `/health`, with docs/OpenAPI routes disabled. The pure `validate_postcode` handler uses the existing postcode gate and typed envelopes, without adding an HTTP route. The deterministic safety triage and fixed-script lookup boundary is now implemented and tested. The full suite passes 42 tests. No live migration or provider integration has been implemented.
 
 **Qwen read order:** begin with `CURRENT_TASK.md` for the exact active assignment, then use this `BUILD_PLAN.md` for its place and boundaries in the staged work. Consult `ARCHITECTURE.md` as the binding technical constraint and `HANDOVER.md` for supporting business/project context; those documents do not replace the current task and build plan.
 
@@ -27,7 +27,14 @@
 
 **Next acceptance checks:** `.venv\Scripts\python.exe -m unittest discover -s tests -v`, `.venv\Scripts\python.exe -m compileall -q app tests`, and `git diff --check`. Leave the work uncommitted for Codex review.
 
-Stage 2 acceptance checks for the safety gate passed (30 tests, compileall, and diff check); Codex reviewed and accepted the implementation, then committed and pushed it. Continue Stage 2 through separately scoped backend tasks for safety-script lookup/classification, address confirmation, lead creation, retry/timeout handling, and SMS outbox before advancing to the voice loop. Safety scripts require Codex review against current authoritative guidance before use. The PostgreSQL atomic active-booking constraint remains a later, booking-gated migration. Codex must publish each exact task and acceptance checks before Qwen starts it.
+Stage 2 acceptance checks for the safety gate passed (30 tests, compileall, and diff check); Codex reviewed and accepted the implementation, then committed and pushed it. The deterministic safety-trigger matcher and fixed-script lookup task is also complete (42 tests, compileall, and diff check). Continue Stage 2 through separately scoped tasks for address confirmation, lead creation, retry/timeout handling, and SMS outbox before advancing to the voice loop. Safety scripts require Codex review against current authoritative guidance before use. The PostgreSQL atomic active-booking constraint remains a later, booking-gated migration. Codex must publish each exact task and acceptance checks before Qwen starts it.
+
+## Latest automated handoff result
+
+- Completed: 2026-09-29
+- Task: Stage 2 — deterministic safety triage and fixed-script lookup
+- Acceptance checks: 42 tests passed; compileall passed; diff check passed with existing LF/CRLF warnings.
+- Review: accepted by read-only Codex review; guarded CLI review was unavailable because the installed CLI model cache is incompatible with the current version.
 
 ### Stage 3 — Build the minimal voice loop
 

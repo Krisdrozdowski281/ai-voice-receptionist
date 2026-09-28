@@ -1,12 +1,34 @@
 # Current Task
 
 **Stage:** 2 — Backend contracts and deterministic tools
-**Status:** Safety flow gate reviewed and complete; awaiting Codex to publish the next bounded task
+**Status:** Completed and accepted by Codex; awaiting Codex to publish the next bounded task
 **Code status:** All 14 clause-7 contracts, health-only FastAPI shell, pure postcode handler, and pure fail-safe safety policy are present. No provider/database integration is enabled.
 
 ## Current objective
 
-No active Qwen task is assigned. Codex will define the next bounded Stage 2 task after recording this milestone. Qwen must not select the next implementation task independently.
+No active Qwen task is assigned. Codex will define and record the next bounded Stage 2 task in this file.
+
+## Completed files in scope
+
+- `app/safety_triage.py`
+- `tests/test_safety_triage.py`
+
+## Task requirements
+
+- Add a pure deterministic matcher for the clause 8.5 safety triggers: gas smell/leak, carbon monoxide alarm, electrical burning/sparking/smoke, water near electrics or through a light fitting, uncontrollable water/flooding, lockout with a child/vulnerable adult/medical need, and vulnerable-occupant no-heating priority.
+- Apply deterministic triggers before any future model-based ambiguity path. This task must not call a model and must not add a model fallback.
+- Preserve safety-relevant raw input and return typed, machine-readable results using the existing `SafetyStatus` values and safety-script identifiers. The result must distinguish emergency escalation, safety concern/priority, and safe/no-trigger outcomes.
+- Add fixed-script lookup for the approved script identifiers. Scripts must be returned verbatim and must not be paraphrased or generated.
+- Cover negations, partial/noisy phrases, caller corrections, and safety details revealed in a later utterance with deterministic tests. Include every listed clause 8.5 trigger and a safe ordinary-flow case.
+- Do not change the existing `requires_safety_escalation` policy, schemas, handover, architecture, configuration, or routing.
+
+## Completed acceptance checks
+
+- `.venv\Scripts\python.exe -m unittest discover -s tests -v`
+- `.venv\Scripts\python.exe -m compileall -q app tests`
+- `git diff --check`
+
+Task completed. Do not select or begin the next task independently.
 
 ## Completed prerequisite: Stage 2 contract foundation
 
@@ -102,3 +124,17 @@ See `STAGE_1_PROVIDER_RESEARCH.md`.
 ## Handoff instruction
 
 Stage 1 research and the Stage 2 milestones (contracts, health-only shell, postcode handler, fail-safe safety gate) are complete. Stage 2 as a whole remains in progress; wait for Codex to define the next bounded task before resuming Qwen work.
+
+## Latest automated handoff result
+
+- Completed: 2026-09-29
+- Task: Stage 2 — deterministic safety triage and fixed-script lookup
+- Codex review: accepted by this read-only review; the guarded CLI review could not run because the installed CLI model cache is incompatible with the current version.
+- Changed files:
+  - `app/safety_triage.py`
+  - `tests/test_safety_triage.py`
+- Acceptance checks:
+  - `.venv\Scripts\python.exe -m unittest discover -s tests -v`: passed — 42 tests
+  - `.venv\Scripts\python.exe -m compileall -q app tests`: passed
+  - `git diff --check`: passed with existing LF/CRLF warnings
+- Next task: not assigned; Codex will define it separately.
