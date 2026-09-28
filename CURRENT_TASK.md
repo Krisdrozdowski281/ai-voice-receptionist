@@ -1,29 +1,35 @@
 # Current Task
 
-**Stage:** 1 — Verify providers and select transport
-**Status:** Complete — transport selected; pre-bridge compatibility gates recorded
-**Code status:** Stage 2 contract work not started; limited postcode/configuration foundation and tests exist.
+**Stage:** 2 — Backend contracts and deterministic tools
+**Status:** Contract, health-shell, and postcode-handler milestones reviewed and complete; awaiting Codex to publish the next bounded task
+**Code status:** All 14 clause-7 contracts, health-only FastAPI shell, and pure postcode handler are present. No provider, database, telephony, pricing, or booking integration is enabled.
 
-## Objective
+## Current objective
 
-Verify the required vendor facts and select the production GPT-Live telephony transport before implementation begins.
+No active Qwen task is assigned. Codex will define the next bounded Stage 2 task after recording this milestone. Qwen must not select the next implementation task independently.
 
-## Required output
+## Completed prerequisite: Stage 2 contract foundation
 
-1. Verified GPT-Live endpoint, session, sideband, and pricing references.
-2. Verified Twilio Agent Connect and LiveKit integration options.
-3. A short comparison of Twilio Agent Connect versus LiveKit.
-4. One selected transport with its documented evidence, audio path, interruption behaviour, call lifecycle, and server-side tool-control path, with unresolved runtime/package gates explicitly recorded.
-5. A list of unresolved risks and the acceptance test for Stage 1.
+- Added typed Pydantic request and response models mapped to the 14 normative clause-7 tool names.
+- Added the full clause-7.1 `create_lead.payload`, including required nullable `address_uprn` and `caller_name`, preserved raw problem text, and required caller phone.
+- Added bounded status enums, common success/failure response models, canonical timeout response, and required non-blank idempotency keys for lead creation and SMS enqueue.
+- Added deterministic schema tests and recorded the PostgreSQL migration boundary in `HANDOVER.md` section 10.2. No live database, migration, external provider, pricing engine, booking engine, or transport bridge was created.
+- Checks: `.venv\Scripts\python.exe -m unittest discover -s tests -v` (17 passed), `.venv\Scripts\python.exe -m compileall -q app tests`, and `git diff --check`.
 
-## Constraints
+## Completed prerequisite: FastAPI shell
 
-- Read `ARCHITECTURE.md` and `HANDOVER.md` first.
-- Do not write application code during this task.
-- Do not purchase services, create provider accounts, submit paid jobs, or expose credentials.
-- Do not invent API shapes or claim a provider is compatible without evidence.
+- `app/main.py` exposes only `GET /health` with static `{"status": "ok"}`. FastAPI docs and OpenAPI routes are disabled.
+- `tests/test_app.py` verifies the status, response body, and only-route boundary.
+- Checks: `.venv\Scripts\python.exe -m unittest discover -s tests -v` (19 passed), `.venv\Scripts\python.exe -m compileall -q app tests`, `git diff --check`.
 
-## Progress evidence — 2026-09-26
+## Completed Qwen milestone: validate_postcode handler
+
+- `app/postcode_tool.py` wraps the existing deterministic validator and returns the normative typed success or invalid-input failure envelope without exposing an HTTP route.
+- `tests/test_postcode_tool.py` covers normalization, numeric outward codes, invalid input, and exact envelopes.
+- Full checks: `.venv\Scripts\python.exe -m unittest discover -s tests -v` (24 passed), `.venv\Scripts\python.exe -m compileall -q app tests`, and `git diff --check`.
+- Codex reviewed the bounded implementation. Qwen stopped without committing or pushing.
+
+## Stage 1 progress evidence — 2026-09-26
 
 - Read `ARCHITECTURE.md`, `HANDOVER.md`, `BUILD_PLAN.md`, and `AMENDMENTS.md`. `ARCHITECTURE.md` remains binding. `AGENTS.md` is absent from the project root.
 - Verified from official OpenAI documentation: `gpt-live-1`; full-duplex voice; function calling/backend delegation; `v1/live/sessions` endpoint family; $0.05/minute billed per second; WebRTC/WebSocket/telephony connection categories; server-side sideband concept; and the official partner listing for Twilio Agent Connect and LiveKit.
@@ -45,10 +51,6 @@ Verify the required vendor facts and select the production GPT-Live telephony tr
 ## Stage 1 evidence file
 
 See `STAGE_1_PROVIDER_RESEARCH.md`.
-
-## Exact next task for Stage 2
-
-Build the backend contract foundation: FastAPI skeleton, typed normative tool contracts, PostgreSQL migration plan, explicit state/timeout/idempotency definitions, and deterministic tests for safety, postcode, address confirmation, lead creation, retries, timeouts, and SMS outbox behavior. Do not implement the selected transport, pricing, or booking.
 
 ## Completion record — 2026-09-26
 
@@ -86,13 +88,9 @@ Build the backend contract foundation: FastAPI skeleton, typed normative tool co
 - Twilio’s exact GPT-Live-compatible package/version and direct-audio runtime path remain unverified.
 - Call lifecycle, sideband/tool-control, timeout, duplicate-event, and real-line interruption behavior remain pre-bridge gates.
 - LiveKit’s exact resolved package version, Twilio SIP configuration, and runtime behavior remain untested.
-- Normative tool schemas, PostgreSQL migrations, safety/address/lead/SMS implementations, and their full deterministic tests are not yet implemented.
+- At this Stage 1 closeout, normative tool schemas and their tests were not yet implemented; see the Stage 2 completion record above for the later contract-only implementation. PostgreSQL migrations and runtime safety/address/lead/SMS implementations remain outstanding.
 - Pricing, booking, telephony, credentials, and external service integrations remain disabled.
-
-### Exact next task for Qwen
-
-Implement only the Stage 2 typed backend contract foundation: create the Pydantic models for the 14 normative clause-7 tools and the required `create_lead.payload` states/enums, plus tests that enforce the exact documented field names, output envelopes, allowed urgency/category/address states, timeout failure shape, and idempotency-key requirements. Do not add tools, call vendors, create database tables, implement transport, pricing, booking, or place secrets in the repository. Stop after the contract tests pass and hand the result back for review.
 
 ## Handoff instruction
 
-Stage 1 is complete. Review this evidence before Stage 2 begins; do not start Stage 2 in this task.
+Stage 1 research and the current Stage 2 milestones (contracts, health-only shell, postcode handler) are complete and ready for separate commits. Stage 2 as a whole remains in progress; wait for Codex to publish the next bounded task before resuming Qwen work.

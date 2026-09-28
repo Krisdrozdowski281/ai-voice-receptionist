@@ -1,7 +1,7 @@
 # UK Trades AI Receptionist
 
 **Project:** AI phone receptionist for UK trades businesses, sold with a website  
-**Status:** Pre-build. Architecture defined, nothing implemented. First pilot scope approved; pricing and booking are deferred until pilot gates pass.  
+**Status:** Stage 2 contract, health-shell, and postcode-handler milestones implemented and verified locally. Stage 1 provider research is complete; first pilot scope approved; pricing and booking are deferred until pilot gates pass.
 **Last updated:** 2026-09-26  
 **Owner:** [your name]
 
@@ -10,6 +10,8 @@
 ---
 
 ## 0. Read this first
+
+Current implementation status: Stage 1 provider research is complete. The repository contains typed contracts for the 14 clause-7 tools, a health-only FastAPI shell, a pure postcode handler, and deterministic tests. The selected telephony transport, external providers, database connections, pricing, and booking remain disabled.
 
 Three things before you touch anything:
 
@@ -230,6 +232,36 @@ Twilio (UK number)
 - **Human:** approve the contract, review the schema against business rules, and review current UK safety guidance for every fixed script
 - **Gate:** architecture, privacy/compliance prerequisites, schemas, and timeout budgets recorded and accepted
 
+### 10.1 Qwen Stage 2 implementation steps
+
+This records the bounded Stage 2 implementation task. The local implementation is complete and under review; these steps remain the contract acceptance checklist. Read `ARCHITECTURE.md`, `CURRENT_TASK.md`, and the existing `app/config.py`, `app/postcode.py`, and tests before making further changes.
+
+1. Create the typed backend contract module using Pydantic models for exactly the 14 normative clause-7 tools.
+2. Match the exact tool names, input fields, output fields, and common `{ok: ...}` envelope documented in `ARCHITECTURE.md` clause 7. Do not add convenience tools or undocumented fields that change the contract.
+3. Add explicit types/enums for urgency, configured trade category and subcategory, safety status, address match and confirmation states, consent/source states, delivery status, and failure reasons.
+4. Implement the full `create_lead.payload` contract from clause 7.1. Preserve `raw_problem_text`; make `address_uprn` and `caller_name` nullable as specified; require the caller phone and other mandatory fields.
+5. Represent timeout as `{ok: false, reason: "timeout"}`. Do not convert an external timeout into a confirmed failure; later integration code must reconcile unknown outcomes by idempotency key.
+6. Require non-blank idempotency keys on every retryable operation, while leaving non-retryable operations free of invented keys unless the architecture requires one.
+7. Add deterministic unit tests covering exact field names, valid and invalid enum values, required and nullable fields, success/failure envelopes, timeout shape, and idempotency-key validation. No network, provider account, database, or credential is permitted in these tests.
+8. Record the PostgreSQL boundary/migration plan for leads, bookings, pricing rules, addresses, and the durable SMS outbox, but do not create or connect to a live database.
+9. Run and report `python -m unittest discover -s tests -v`, `python -m compileall -q app tests`, and `git diff --check`.
+
+#### Qwen exclusions and stop point
+
+Do not implement Twilio Agent Connect, GPT-Live, LiveKit, ConversationRelay, WebRTC, SIP, address-provider calls, SMS-provider calls, database connections, live migrations, pricing, booking, or secrets. Do not modify the selected transport decision. Stop when the contract tests pass and hand the changes back for review.
+
+### 10.2 PostgreSQL migration boundary (planned, not applied)
+
+The Stage 2 contract models do not connect to PostgreSQL or create tables. Before persistence work, prepare reviewed, versioned migrations for these durable records:
+
+- `leads`: session and idempotency references; verbatim problem text; configured category/subcategory, urgency, and safety state; postcode; explicit address match and caller-confirmation states; nullable UPRN and caller name; address text; caller phone; consent; source; timestamps and retention metadata. Keep an idempotency uniqueness constraint for the intended lead action.
+- `addresses`: normalized address candidates and UPRN associated with a lead/session. Treat a candidate as unconfirmed until the caller confirms or corrects it; avoid storing provider payloads wholesale.
+- `bookings`: business, slot, lead, lifecycle status, hold/confirmation timestamps, and idempotency reference. Enforce one unique active booking per business and slot transactionally; booking implementation remains gated.
+- `pricing_rules`: business, issue category, urgency/area applicability, verbatim range strings, disclaimers, active version, and audit timestamps. Pricing implementation remains gated.
+- `sms_outbox`: lead, approved template identifier, unique idempotency key, delivery state, attempt/next-attempt metadata, provider message reference, delivery timestamp, and sanitized failure code. Enqueue durably before reporting capture complete; retry and reconcile delivery without telling the caller an undelivered message was sent.
+
+Keep ephemeral conversation state and active holds in Redis as defined by clause 6.3; PostgreSQL remains authoritative for leads, outbox records, and bookings. Before migrations are applied, specify retention/deletion behavior, indexes, foreign keys, transaction boundaries, and a rollback strategy, then review the SQL against clause 7.1 and applicable privacy requirements. This section is a planning boundary only: it does not authorize or imply a live migration.
+
 ### Phase 1 — Core voice loop (Weeks 2 to 3)
 
 - Minimal HTML page with `RTCPeerConnection` plus FastAPI SDP exchange
@@ -281,9 +313,10 @@ Twilio (UK number)
 4. Define the PostgreSQL schema, unique active-booking constraint, explicit payload states, idempotency keys, and timeout budgets
 5. Review every safety script against current authoritative UK guidance
 6. Run the Twilio Agent Connect versus LiveKit technical spike and select the production transport
-7. Generate and review FastAPI boilerplate with your agents
-8. Build the minimal voice loop and test the connection, interruption, lead capture, safety, postcode, and address-confirmation flows
-9. Log every failure and record pilot cost measurements. Do not enable pricing or booking before the phase gates pass.
+7. Complete the Qwen Stage 2 contract-only task in Section 10.1 and review the models/tests
+8. Generate and review FastAPI boilerplate after the contract gate passes
+9. Build the minimal voice loop and test the connection, interruption, lead capture, safety, postcode, and address-confirmation flows
+10. Log every failure and record pilot cost measurements. Do not enable pricing or booking before the phase gates pass.
 
 ---
 

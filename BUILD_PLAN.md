@@ -1,6 +1,6 @@
 # UK Trades AI Receptionist — Build Plan
 
-**Status:** Stage 1 complete; Stage 2 contract foundation not started.
+**Status:** Stage 1 complete; Stage 2 contract, health-only shell, and postcode-handler milestones complete; Stage 2 continues under Codex-scoped tasks.
 **Authority:** `ARCHITECTURE.md` is binding. `HANDOVER.md` contains the business and phase requirements.
 
 ## Five approved build stages
@@ -17,17 +17,15 @@
 
 ### Stage 2 — Build the backend contract and tests
 
-**Exact next task:** create the FastAPI project skeleton and backend contract foundation only. Define the normative typed tool contracts, PostgreSQL migration plan, urgency/problem/address/safety states, per-tool timeout budgets, idempotency keys, and deterministic tests for safety triage, postcode validation, address confirmation, lead creation, retries, timeouts, and SMS outbox behavior. Do not implement Twilio Agent Connect, LiveKit, pricing, or booking.
+**Progress:** the contract milestone is complete locally: all 14 normative clause-7 tools have typed request/response contracts; `create_lead.payload`, status enums, timeout and failure envelopes, idempotency validation, and the PostgreSQL boundary plan are recorded. The health-only FastAPI shell exposes only `/health`, with docs/OpenAPI routes disabled. The pure `validate_postcode` handler uses the existing postcode gate and typed envelopes, without adding an HTTP route. The full suite passes 24 tests. No live migration or provider integration has been implemented.
 
-**Qwen handoff:** implement the Pydantic contract module and its tests first. Cover all 14 normative clause-7 tools, the required `create_lead.payload` fields, allowed urgency/category/address states, timeout failure envelopes, and idempotency-key requirements. Do not add tools or perform database, vendor, telephony, pricing, booking, or credential work. Stop after the contract tests pass for Codex review.
+**Qwen read order:** begin with `CURRENT_TASK.md` for the exact active assignment, then use this `BUILD_PLAN.md` for its place and boundaries in the staged work. Consult `ARCHITECTURE.md` as the binding technical constraint and `HANDOVER.md` for supporting business/project context; those documents do not replace the current task and build plan.
 
-- Create the FastAPI project skeleton.
-- Define PostgreSQL schemas and the typed tool contracts.
-- Add urgency, problem-category, address-state, safety-state, timeout, and idempotency definitions.
-- Add deterministic tests for safety triage, postcode validation, address confirmation, lead creation, retries, timeouts, and SMS outbox behaviour.
-- Add the PostgreSQL atomic active-booking constraint, but keep booking disabled in the first pilot.
+**Next Qwen task:** none is assigned yet. Codex will define and record the next bounded task in `CURRENT_TASK.md`; Qwen must stop after the active task and not choose work independently.
 
-The existing committed foundation (`app/postcode.py`, `app/config.py`, and `tests/test_postcode.py`) is partial support only; it does not count as completion of Stage 2.
+**Next acceptance checks:** `.venv\Scripts\python.exe -m unittest discover -s tests -v`, `.venv\Scripts\python.exe -m compileall -q app tests`, and `git diff --check`. Leave the work uncommitted for Codex review.
+
+Continue Stage 2 through separately scoped backend tasks for remaining behavior (safety, address confirmation, lead creation, retry/timeout handling, and SMS outbox) before advancing to the voice loop. The PostgreSQL atomic active-booking constraint remains a later, booking-gated migration. Codex must publish each exact task and its acceptance checks before Qwen starts it.
 
 ### Stage 3 — Build the minimal voice loop
 
@@ -57,4 +55,7 @@ The existing committed foundation (`app/postcode.py`, `app/config.py`, and `test
 - DeepSeek Coder performs small focused edits and tests.
 - Codex owns architecture, vendor verification, final review, and acceptance.
 - Every completed stage must have recorded test evidence before the next stage begins.
+- Qwen leaves completed work uncommitted. After Codex review and acceptance checks pass, Codex creates a separate Git commit for that completed stage and pushes it to the verified GitHub remote before starting the next stage.
+- Before pushing, verify the repository root, branch/upstream, remote URL, and target; keep unrelated work out of the stage commit. Do not force-push or rewrite history.
+- At each handoff, read `CURRENT_TASK.md` first and `BUILD_PLAN.md` second; stop after the active task rather than choosing the next one.
 - Never place secrets in the repository or in prompts.
