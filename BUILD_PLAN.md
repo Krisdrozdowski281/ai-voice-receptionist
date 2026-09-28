@@ -23,6 +23,8 @@
 
 **Next Qwen task:** none is assigned yet. Codex will define and record the next bounded task in `CURRENT_TASK.md`; Qwen must stop after the active task and not choose work independently.
 
+**Automated handoff:** each assigned task must include exact `## Files in scope` and `## Acceptance checks` bullet lists in `CURRENT_TASK.md`. Cline runs `tools\stage-runner\begin-stage.ps1` before editing and `tools\stage-runner\complete-stage.ps1` once after implementation. The latter runs the allow-listed checks, asks Codex CLI for a read-only review, then records task closeout and commits/pushes only if Codex accepts. See `tools/stage-runner/README.md`.
+
 **Next acceptance checks:** `.venv\Scripts\python.exe -m unittest discover -s tests -v`, `.venv\Scripts\python.exe -m compileall -q app tests`, and `git diff --check`. Leave the work uncommitted for Codex review.
 
 Stage 2 acceptance checks for the safety gate passed (30 tests, compileall, and diff check); Codex reviewed and accepted the implementation, then committed and pushed it. Continue Stage 2 through separately scoped backend tasks for safety-script lookup/classification, address confirmation, lead creation, retry/timeout handling, and SMS outbox before advancing to the voice loop. Safety scripts require Codex review against current authoritative guidance before use. The PostgreSQL atomic active-booking constraint remains a later, booking-gated migration. Codex must publish each exact task and acceptance checks before Qwen starts it.

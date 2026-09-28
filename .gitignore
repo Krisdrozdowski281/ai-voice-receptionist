@@ -1,4 +1,6 @@
 .venv/
+node_modules/
+tools/stage-runner/.state/
 __pycache__/
 *.pyc
 .pytest_cache/

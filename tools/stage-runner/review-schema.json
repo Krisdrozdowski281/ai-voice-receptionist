@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "decision": { "type": "string", "enum": ["accept", "reject"] },
+    "summary": { "type": "string" },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "severity": { "type": "string", "enum": ["critical", "major", "minor"] },
+          "path": { "type": "string" },
+          "detail": { "type": "string" }
+        },
+        "required": ["severity", "path", "detail"]
+      }
+    }
+  },
+  "required": ["decision", "summary", "findings"]
+}
