@@ -1,6 +1,6 @@
 # UK Trades AI Receptionist — Build Plan
 
-**Status:** Stage 1 complete; Stage 2 contract, health-only shell, and postcode-handler milestones complete; Stage 2 continues under Codex-scoped tasks.
+**Status:** Stage 1 complete; Stage 2 contracts, health-only shell, postcode handler, and fail-safe safety gate complete. Stage 2 continues under separately scoped Codex tasks.
 **Authority:** `ARCHITECTURE.md` is binding. `HANDOVER.md` contains the business and phase requirements.
 
 ## Five approved build stages
@@ -25,7 +25,7 @@
 
 **Next acceptance checks:** `.venv\Scripts\python.exe -m unittest discover -s tests -v`, `.venv\Scripts\python.exe -m compileall -q app tests`, and `git diff --check`. Leave the work uncommitted for Codex review.
 
-Continue Stage 2 through separately scoped backend tasks for remaining behavior (safety, address confirmation, lead creation, retry/timeout handling, and SMS outbox) before advancing to the voice loop. The PostgreSQL atomic active-booking constraint remains a later, booking-gated migration. Codex must publish each exact task and its acceptance checks before Qwen starts it.
+Stage 2 acceptance checks for the safety gate passed (30 tests, compileall, and diff check); Codex reviewed and accepted the implementation, then committed and pushed it. Continue Stage 2 through separately scoped backend tasks for safety-script lookup/classification, address confirmation, lead creation, retry/timeout handling, and SMS outbox before advancing to the voice loop. Safety scripts require Codex review against current authoritative guidance before use. The PostgreSQL atomic active-booking constraint remains a later, booking-gated migration. Codex must publish each exact task and acceptance checks before Qwen starts it.
 
 ### Stage 3 — Build the minimal voice loop
 

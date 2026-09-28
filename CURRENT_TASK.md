@@ -1,8 +1,8 @@
 # Current Task
 
 **Stage:** 2 — Backend contracts and deterministic tools
-**Status:** Contract, health-shell, and postcode-handler milestones reviewed and complete; awaiting Codex to publish the next bounded task
-**Code status:** All 14 clause-7 contracts, health-only FastAPI shell, and pure postcode handler are present. No provider, database, telephony, pricing, or booking integration is enabled.
+**Status:** Safety flow gate reviewed and complete; awaiting Codex to publish the next bounded task
+**Code status:** All 14 clause-7 contracts, health-only FastAPI shell, pure postcode handler, and pure fail-safe safety policy are present. No provider/database integration is enabled.
 
 ## Current objective
 
@@ -22,12 +22,20 @@ No active Qwen task is assigned. Codex will define the next bounded Stage 2 task
 - `tests/test_app.py` verifies the status, response body, and only-route boundary.
 - Checks: `.venv\Scripts\python.exe -m unittest discover -s tests -v` (19 passed), `.venv\Scripts\python.exe -m compileall -q app tests`, `git diff --check`.
 
-## Completed Qwen milestone: validate_postcode handler
+## Completed prerequisite: validate_postcode handler
 
 - `app/postcode_tool.py` wraps the existing deterministic validator and returns the normative typed success or invalid-input failure envelope without exposing an HTTP route.
 - `tests/test_postcode_tool.py` covers normalization, numeric outward codes, invalid input, and exact envelopes.
 - Full checks: `.venv\Scripts\python.exe -m unittest discover -s tests -v` (24 passed), `.venv\Scripts\python.exe -m compileall -q app tests`, and `git diff --check`.
 - Codex reviewed the bounded implementation. Qwen stopped without committing or pushing.
+
+## Completed Qwen milestone: fail-safe safety gate
+
+- `app/safety_policy.py` provides the pure `requires_safety_escalation(SafetyStatus) -> bool` policy: only `SAFE` returns false; `SAFETY_CONCERN`, `EMERGENCY`, and `UNKNOWN` return true.
+- `tests/test_safety_policy.py` covers every enum value, confirms exactly one status is safe, and checks boolean return values.
+- Review confirmed there is no speech classification, script content, I/O, model, database, FastAPI dependency, or route.
+- Checks: `.venv\Scripts\python.exe -m unittest discover -s tests -v` (30 passed), `.venv\Scripts\python.exe -m compileall -q app tests`, and `git diff --check` (only existing LF/CRLF normalization warnings).
+- Codex reviewed and accepted the implementation. The stage milestone is committed and pushed separately.
 
 ## Stage 1 progress evidence — 2026-09-26
 
@@ -93,4 +101,4 @@ See `STAGE_1_PROVIDER_RESEARCH.md`.
 
 ## Handoff instruction
 
-Stage 1 research and the current Stage 2 milestones (contracts, health-only shell, postcode handler) are complete and ready for separate commits. Stage 2 as a whole remains in progress; wait for Codex to publish the next bounded task before resuming Qwen work.
+Stage 1 research and the Stage 2 milestones (contracts, health-only shell, postcode handler, fail-safe safety gate) are complete. Stage 2 as a whole remains in progress; wait for Codex to define the next bounded task before resuming Qwen work.
