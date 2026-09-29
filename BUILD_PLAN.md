@@ -1,6 +1,6 @@
 # UK Trades AI Receptionist — Build Plan
 
-**Status:** Stage 1 documented complete; Stage 2 local backend implementation/tests and A9/A10 fixes accepted (117 tests passed including nine isolated PostgreSQL integration checks). Stage 3 remains behind the recorded provider and runtime integration gates.
+**Status:** Stage 1 documented complete; Stage 2 local backend implementation/tests and A9/A10 fixes accepted (117 tests passed including nine isolated PostgreSQL integration checks). Stage 3 is in progress with a mock-only session boundary; provider/runtime gates remain open.
 **Authority:** `ARCHITECTURE.md` is binding. `HANDOVER.md` contains the business and phase requirements.
 
 ## Five approved build stages
@@ -40,6 +40,8 @@ Latest local continuation: Stage 2 local backend implementation and acceptance c
 
 ### Stage 3 — Build the minimal voice loop
 
+- **Local mock checkpoint accepted:** `app/voice_session.py` normalizes session lifecycle and backend-owned tool delegation through injected interfaces. `app/voice_runtime.py` tracks disclosure playback evidence and verbatim transcript fragments, with deterministic fake-transport tests. It suppresses duplicate actions and stale results after interruptions/close. Acceptance: 134 tests passed, 9 unchanged PostgreSQL integration tests skipped without the isolated container; compile and diff checks passed. No media or provider connection is wired; this does not complete Stage 3.
+- Twilio's 2026-09-10 official GPT-Live tutorial documents a direct `GPTLiveProvider` in Agent Connect 2.4.0+ with `server,gpt-live` extras. Runtime compatibility, credentials, disclosure timing, tool ownership and real-call behavior are still unverified; see `STAGE_1_PROVIDER_RESEARCH.md`.
 - Build the smallest GPT-Live voice connection supported by the selected API path.
 - Implement automation disclosure, raw problem capture, callback details, backend safety triage, postcode handling, and address confirmation.
 - Keep all business decisions and third-party calls in the backend.

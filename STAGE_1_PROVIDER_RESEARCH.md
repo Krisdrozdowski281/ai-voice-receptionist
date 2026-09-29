@@ -24,6 +24,7 @@
 - https://www.twilio.com/en-us/guidelines/gb/voice
 - https://www.twilio.com/docs/voice/pricing
 - https://github.com/twilio/twilio-agent-connect-python
+- https://www.twilio.com/en-us/blog/developers/tutorials/integrations/tac-gpt-live-voice-ai-agent-python
 
 ### LiveKit
 
@@ -149,3 +150,7 @@ Create the backend contract foundation only: a FastAPI project skeleton plus typ
 ## Follow-up evidence — 2026-09-26
 
 The LiveKit GPT-Live-specific guide was verified after the original Stage 1 record. It reduces the LiveKit compatibility uncertainty, but does not change the selected Twilio direct GPT-Live target. It strengthens the documented fallback if the Twilio direct-audio/package gate fails.
+
+## Stage 3 documentation update — 2026-09-29
+
+Twilio's official 2026-09-10 Python tutorial identifies `GPTLiveProvider` as a direct bridge from Programmable Voice Media Streams to GPT-Live-1, using 8 kHz mu-law audio rather than ConversationRelay. It specifies Twilio Agent Connect SDK v2.4.0+ with the `server` and `gpt-live` extras (`twilio-agent-connect[server,gpt-live]`), and documents Responses delegation with backend Python functions. Source: https://www.twilio.com/en-us/blog/developers/tutorials/integrations/tac-gpt-live-voice-ai-agent-python . This resolves the earlier package/path documentation ambiguity for the selected integration. It does not verify the exact resolved version in this workspace, live session/call lifecycle, authenticated webhook setup, interruption under real calls, sideband/tool ownership, timeout or duplicate-event handling, or approval of fixed safety scripts. No package was installed and no provider session was started.

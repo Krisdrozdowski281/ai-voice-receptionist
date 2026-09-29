@@ -1,12 +1,39 @@
 # Current Task
 
-**Stage:** 2 — Backend contracts and deterministic tools
-**Status:** Stage 2 local backend implementation and A9/A10 fixes reviewed and accepted; production integration gates remain open
+**Stage:** 3 — Minimal voice loop
+**Status:** Mock-only voice-loop checkpoint reviewed and accepted. Stage 3 remains open; live GPT-Live and telephony integration are not verified.
 **Code status:** All 14 clause-7 contracts are preserved. Address confirmation, bounded backend handlers, injected Redis/PostgreSQL adapters, and SMS outbox/reconciliation are implemented. No live provider or production database is configured.
 
 ## Current objective
 
-The approved continuation completes Stage 2's local backend contract, deterministic handlers and acceptance tests. No active Qwen task is assigned. The next stage is the minimal voice loop, subject to the integration gates below; the provider bridge is not implemented or accepted.
+Implement Stage 3 incrementally. This local checkpoint provides a provider-neutral session/delegation boundary and a mock-tested voice runtime for disclosure evidence and transcript fragments. Backend tools remain the only business-action path. A real GPT-Live/Twilio adapter, browser media, actual disclosure playback, and the production phone bridge are not implemented or accepted by this checkpoint.
+
+## Files in scope
+
+- `app/voice_session.py`
+- `tests/test_voice_session.py`
+- `app/voice_runtime.py`
+- `tests/test_voice_runtime.py`
+- `CURRENT_TASK.md`
+- `STAGE_1_PROVIDER_RESEARCH.md`
+- `BUILD_PLAN.md`
+
+## Acceptance checks
+
+- `.venv\Scripts\python.exe -m unittest discover -s tests -v`
+- `.venv\Scripts\python.exe -m compileall -q app tests`
+- `git diff --check`
+
+## Stage 3 first-slice evidence
+
+- Normalized local session events are accepted only after start. Tool calls route to the existing backend tool executor and use existing clause-7 names and budgets.
+- Duplicate event/delegation IDs cannot execute an action twice. Interruption/close suppress stale speech results without claiming a pending backend action failed. Timeout is returned as unknown outcome; the voice boundary does not retry a durable action.
+- The local voice runtime requests the configured automation disclosure once and marks it delivered only after an explicit trusted playback confirmation within five seconds of call start. A transcript or instruction request is not proof of playback. Late/missing playback and transport failure are not reported as successful disclosure.
+- Caller and assistant transcript deltas retain exact text and timing, deduplicate event IDs seen on multiple connections, and remain display-only. No fragment is automatically promoted to a validated postcode, address, lead, or completed turn.
+- Provider send failures fail closed. No network, credentials, media transport, Twilio package installation, API call, live phone call, or production migration is involved.
+- Twilio's 2026-09-10 official tutorial now identifies a direct `GPTLiveProvider` and `twilio-agent-connect[server,gpt-live]` v2.4.0+ path. This is documentation evidence, not runtime acceptance. See `STAGE_1_PROVIDER_RESEARCH.md`.
+- Codex is implementing this slice directly; the guarded Cline runner was not invoked. Existing runner edits and unrelated untracked files remain outside scope.
+- Acceptance: `.venv\Scripts\python.exe -m unittest discover -s tests -q` ran 143 tests with 9 PostgreSQL integration skips; `.venv\Scripts\python.exe -m pytest -q` passed 134 with the same 9 skips and 3 dependency warnings; `.venv\Scripts\python.exe -m compileall -q app tests` and `git diff --check` passed. The skipped SQL tests require a disposable test container and are unchanged by this voice-only checkpoint.
 
 ## Stage 2 closeout scope
 
