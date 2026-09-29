@@ -247,11 +247,11 @@ class CreateLeadPayload(ContractModel):
     problem_subcategory: ProblemSubcategory
     urgency: Urgency
     safety_status: SafetyStatus
-    postcode_normalised: Annotated[str, Field(min_length=1)]
+    postcode_normalised: Annotated[str, Field(min_length=1)] | None
     address_match_status: AddressMatchStatus
     address_confirmation_status: AddressConfirmationStatus
     address_uprn: str | None
-    address_text: Annotated[str, Field(min_length=1)]
+    address_text: Annotated[str, Field(min_length=1)] | None
     caller_name: str | None
     caller_phone: Annotated[str, Field(min_length=1)]
     consent_status: ConsentStatus
@@ -282,6 +282,17 @@ class CreateLeadPayload(ContractModel):
 
     @model_validator(mode="after")
     def address_uprn_only_for_confirmed_match(self) -> "CreateLeadPayload":
+        unresolved = self.postcode_normalised is None or self.address_text is None
+        if unresolved and (
+            self.address_match_status is AddressMatchStatus.MATCHED
+            or self.address_confirmation_status in (
+                AddressConfirmationStatus.CONFIRMED, AddressConfirmationStatus.CORRECTED,
+            )
+            or self.address_uprn is not None
+        ):
+            raise ValueError("unresolved address cannot be matched, confirmed or assigned a UPRN")
+        if self.address_text is not None and not self.address_text.strip():
+            raise ValueError("address_text must be nonblank or explicitly null")
         if self.address_uprn is not None and (
             self.address_match_status != AddressMatchStatus.MATCHED
             or self.address_confirmation_status

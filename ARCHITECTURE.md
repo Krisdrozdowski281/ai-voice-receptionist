@@ -1,6 +1,6 @@
 # UK Trades AI Receptionist — Architectural Contract
 
-**Version:** 1.2  
+**Version:** 1.3
 **Status:** Binding for all code generation and review  
 **Owner:** [your name]  
 **Applies to:** All AI coding agents, all human contributors
@@ -134,7 +134,8 @@ These are the **only** operations the voice layer may invoke. Signatures are nor
 
 Before implementation, these schemas and budgets must be recorded in the backend contract and tested. The following minimum fields are normative:
 
-- `create_lead.payload`: `session_id`, `raw_problem_text`, `problem_category`, `problem_subcategory`, `urgency`, `safety_status`, `postcode_normalised`, `address_match_status`, `address_confirmation_status`, `address_uprn` (nullable), `address_text`, `caller_name` (nullable), `caller_phone`, `consent_status`, and `source`. `urgency` is one of `emergency`, `urgent`, `routine`, or `unknown`. `problem_category` is one of the configured trade categories or `other`; `problem_subcategory` is a configured value or `unknown`.
+- `create_lead.payload`: `session_id`, `raw_problem_text`, `problem_category`, `problem_subcategory`, `urgency`, `safety_status`, `postcode_normalised` (required, nullable), `address_match_status`, `address_confirmation_status`, `address_uprn` (nullable), `address_text` (required, nullable), `caller_name` (nullable), `caller_phone`, `consent_status`, and `source`. `urgency` is one of `emergency`, `urgent`, `routine`, or `unknown`. `problem_category` is one of the configured trade categories or `other`; `problem_subcategory` is a configured value or `unknown`.
+- An emergency, unknown safety assessment, or manual-callback fallback may create a lead before postcode/address capture. Unknown fields are explicit nulls, never invented placeholders. A missing postcode/address requires an unresolved match state (`not_found`, `ambiguous` or `fallback`), a `pending` or `declined` confirmation state, and null UPRN. A matched or confirmed/corrected address requires a validated normalised postcode and nonblank address text. This permits lead/owner notification only; it does not authorise pricing, booking, or normal conversation after a safety flag.
 - Address state is explicit: `address_match_status` is `matched`, `ambiguous`, `not_found`, or `fallback`; `address_confirmation_status` is `confirmed`, `corrected`, `declined`, or `pending`.
 - Every retryable operation carries an `idempotency_key`; keys are unique per intended business action and retained long enough to reconcile late results.
 - Each tool records a server-side budget before implementation. The budget must cover normal work without assuming that database, model, address, calendar, or SMS operations all complete within two seconds.
@@ -219,6 +220,8 @@ If `get_pricing` returns `ok: false`, the voice layer must say: *"I can't give y
 | Everything else | — | Continue normal flow. |
 
 **When a safety flag fires, the booking flow stops.** No postcode capture, no pricing, no slot. The lead is still written, because the plumber needs to know, but marked `safety_escalated` and the owner is SMS'd within 30 seconds.
+
+Priority alone is distinct from a safety flag. A vulnerable-occupant no-heating match sets a separate internal priority marker; if safety assessment is otherwise `safe`, it does not set `safety_flag` and the backend stores `urgency=urgent` on the lead. Any simultaneous emergency, safety concern or failed/unknown assessment still stops normal flow. The first-pilot pricing/booking prohibition remains in force even for priority-only calls. The existing `SafetyStatus` enum and tool response fields are unchanged.
 
 Safety triage fails safely. Deterministic backend triggers cannot be overridden by the model. If safety assessment fails or times out, stop pricing and booking and use the approved human-escalation path. Before real calls, a human reviews every fixed safety script against current authoritative UK guidance. Acceptance tests cover each listed trigger, negations, noisy or partial speech, caller corrections, and safety-relevant details revealed after initial classification.
 
@@ -317,6 +320,8 @@ Prompt caching is also provider-specific. If the orchestrator has a long static 
 | 2026-09-26 | A1 | First pilot scope limited to after-hours/unanswered lead capture; pricing and booking deferred | Validate the core value before commercial automation |
 | 2026-09-26 | A7 | Unit economics require measured pilot costs and representative/high-usage margin recalculation | Avoid pricing from unverified assumptions |
 | 2026-09-26 | A8 | Phase gates require recorded acceptance results and block expansion on critical failures | Calendar elapsed time is not evidence of readiness |
+| 2026-09-29 | A9 / 7.1, 8.5 | Allow required-nullable unresolved postcode/address fields on leads | Capture emergencies and manual callbacks without inventing address data |
+| 2026-09-29 | A10 / 8.5 | Separate no-heating priority from the safety escalation flag; persist urgent lead priority | Resolve the priority-row/safety-stop contradiction while preserving fail-safe escalation |
 
 ---
 

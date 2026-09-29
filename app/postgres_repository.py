@@ -1,0 +1,170 @@
+"""Backend PostgreSQL adapter for clauses 6.2, 7.1 and 8.8.
+
+The host injects a DB-API connection factory (e.g. psycopg); no driver, DSN,
+connection or migration is selected at import time. Schema SQL is supplied
+separately and is never automatically applied. All queries are parameterised.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from typing import Any, Callable
+from uuid import uuid4
+
+from app.backend_tools import (
+    DeliveryReceipt, OutboxClaim, RecordNotFound, RepositoryConflict,
+)
+from app.schemas import CreateLeadRequest, SendOwnerSmsRequest, SendOwnerSmsResult, SmsDeliveryStatus
+
+
+class PostgresRepository:
+    def __init__(self, connect: Callable[[], Any], business_id: str, *, approved_templates: frozenset[str]) -> None:
+        if not business_id.strip():
+            raise ValueError("business_id must not be blank")
+        self.connect = connect
+        self.business_id = business_id
+        self.approved_templates = approved_templates
+
+    def _transaction(self, operation: Callable[[Any], Any]) -> Any:
+        connection = self.connect()
+        try:
+            if connection.autocommit:
+                raise ValueError("transactional connection required")
+            with connection.cursor() as cursor:
+                value = operation(cursor)
+            connection.commit()
+            return value
+        except BaseException:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
+
+    async def create_lead(self, request: CreateLeadRequest) -> str:
+        payload = request.payload.model_dump(mode="json")
+
+        def write(cursor: Any) -> str:
+            candidate_id = str(uuid4())
+            cursor.execute(
+                "INSERT INTO leads (lead_id, business_id, idempotency_key, payload) "
+                "VALUES (%s, %s, %s, %s::jsonb) "
+                "ON CONFLICT (business_id, idempotency_key) DO NOTHING RETURNING lead_id",
+                (candidate_id, self.business_id, request.idempotency_key, json.dumps(payload)),
+            )
+            inserted = cursor.fetchone()
+            if inserted:
+                return str(inserted[0])
+            cursor.execute(
+                "SELECT lead_id, payload FROM leads WHERE business_id=%s AND idempotency_key=%s",
+                (self.business_id, request.idempotency_key),
+            )
+            row = cursor.fetchone()
+            if row is None:
+                raise RecordNotFound()
+            stored_payload = json.loads(row[1]) if isinstance(row[1], str) else row[1]
+            if stored_payload != payload:
+                raise RepositoryConflict()
+            return str(row[0])
+
+        # Timeout/cancellation may leave this transaction running. The next
+        # invocation reconciles against its durable unique key before writing.
+        return await asyncio.to_thread(self._transaction, write)
+
+    async def has_lead(self, lead_id: str) -> bool:
+        def read(cursor: Any) -> bool:
+            cursor.execute("SELECT 1 FROM leads WHERE business_id=%s AND lead_id::text=%s", (self.business_id, lead_id))
+            return cursor.fetchone() is not None
+        return await asyncio.to_thread(self._transaction, read)
+
+    async def enqueue_sms(self, request: SendOwnerSmsRequest) -> SendOwnerSmsResult:
+        if request.template not in self.approved_templates:
+            raise ValueError("unapproved SMS template")
+
+        def write(cursor: Any) -> SendOwnerSmsResult:
+            cursor.execute(
+                "SELECT lead_id FROM leads WHERE business_id=%s AND lead_id::text=%s FOR KEY SHARE",
+                (self.business_id, request.lead_id),
+            )
+            if cursor.fetchone() is None:
+                raise RecordNotFound()
+            cursor.execute(
+                "INSERT INTO sms_outbox (business_id, lead_id, idempotency_key, template) "
+                "VALUES (%s, %s, %s, %s) ON CONFLICT (business_id, idempotency_key) DO NOTHING",
+                (self.business_id, request.lead_id, request.idempotency_key, request.template),
+            )
+            cursor.execute(
+                "SELECT lead_id, template, delivery_status, delivered_at FROM sms_outbox "
+                "WHERE business_id=%s AND idempotency_key=%s",
+                (self.business_id, request.idempotency_key),
+            )
+            row = cursor.fetchone()
+            if row is None:
+                raise RecordNotFound()
+            if str(row[0]) != request.lead_id or row[1] != request.template:
+                raise RepositoryConflict()
+            return SendOwnerSmsResult(delivery_status=row[2], delivered_at=row[3])
+        return await asyncio.to_thread(self._transaction, write)
+
+    async def claim(self, key: str) -> OutboxClaim | None:
+        def write(cursor: Any) -> OutboxClaim | None:
+            token = str(uuid4())
+            cursor.execute(
+                "UPDATE sms_outbox SET attempts=attempts+1, lease_owner=%s, "
+                "lease_until=CURRENT_TIMESTAMP + INTERVAL '10 seconds', "
+                "outcome_unknown=true WHERE business_id=%s AND idempotency_key=%s "
+                "AND delivery_status <> 'delivered' AND next_attempt_at <= CURRENT_TIMESTAMP "
+                "AND (lease_until IS NULL OR lease_until <= CURRENT_TIMESTAMP) "
+                "RETURNING lead_id, template, attempts",
+                (token, self.business_id, key),
+            )
+            row = cursor.fetchone()
+            return OutboxClaim(key, str(row[0]), row[1], row[2], token) if row else None
+        return await asyncio.to_thread(self._transaction, write)
+
+    async def finish(self, claim: OutboxClaim, receipt: DeliveryReceipt) -> None:
+        def write(cursor: Any) -> None:
+            cursor.execute(
+                "UPDATE sms_outbox SET delivery_status=%s, delivered_at=%s, "
+                "provider_message_reference=%s, failure_code=%s, "
+                "outcome_unknown=false, lease_until=NULL, lease_owner=NULL, "
+                "next_attempt_at=CURRENT_TIMESTAMP + INTERVAL '5 seconds' "
+                "WHERE business_id=%s AND idempotency_key=%s AND lease_owner=%s",
+                (receipt.status.value, receipt.delivered_at, receipt.provider_reference,
+                 "delivery_failed" if receipt.status is SmsDeliveryStatus.FAILED else None,
+                 self.business_id, claim.key, claim.token),
+            )
+        await asyncio.to_thread(self._transaction, write)
+
+    async def release_unknown(self, claim: OutboxClaim) -> None:
+        def write(cursor: Any) -> None:
+            cursor.execute(
+                "UPDATE sms_outbox SET delivery_status='pending', outcome_unknown=true, "
+                "failure_code='unknown_outcome', "
+                "lease_until=NULL, lease_owner=NULL, "
+                "next_attempt_at=CURRENT_TIMESTAMP + INTERVAL '5 seconds' "
+                "WHERE business_id=%s AND idempotency_key=%s AND lease_owner=%s",
+                (self.business_id, claim.key, claim.token),
+            )
+        await asyncio.to_thread(self._transaction, write)
+
+    async def overdue_sms(self) -> int:
+        """Queue-age monitor; call-end-to-delivery timing needs a live session clock."""
+        def read(cursor: Any) -> int:
+            cursor.execute(
+                "SELECT count(*) FROM sms_outbox WHERE business_id=%s "
+                "AND delivery_status <> 'delivered' "
+                "AND created_at < CURRENT_TIMESTAMP - INTERVAL '30 seconds'",
+                (self.business_id,),
+            )
+            return int(cursor.fetchone()[0])
+        return await asyncio.to_thread(self._transaction, read)
+
+    async def record(self, session_id: str, tool: str, arguments: dict, result: dict, latency_seconds: float) -> None:
+        def write(cursor: Any) -> None:
+            cursor.execute(
+                "INSERT INTO tool_audit (business_id, session_id, tool_name, arguments, result, latency_seconds) "
+                "VALUES (%s, %s, %s, %s::jsonb, %s::jsonb, %s)",
+                (self.business_id, session_id, tool, json.dumps(arguments), json.dumps(result), latency_seconds),
+            )
+        await asyncio.to_thread(self._transaction, write)

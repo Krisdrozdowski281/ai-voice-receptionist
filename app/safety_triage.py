@@ -25,6 +25,7 @@ class SafetyAssessment:
     raw_text: str
     status: SafetyStatus
     safety_script_id: str | None
+    priority: bool = False
 
 
 _NEGATION_RE = re.compile(
@@ -39,16 +40,18 @@ def _normalise(text: str) -> str:
 def _is_negated(text: str, start: int) -> bool:
     """Return whether a trigger starts immediately after a short negation."""
 
-    preceding = text[max(0, start - 32) : start]
+    preceding = text[max(0, start - 48) : start]
+    # Negation belongs to its clause, not to a later correction or conjunction.
+    preceding = re.split(r"[.!?,;]|\b(?:but|actually|however|now)\b", preceding)[-1]
     words = re.findall(r"[a-z]+(?:'[a-z]+)?", preceding)
     return any(_NEGATION_RE.fullmatch(word) for word in words[-4:])
 
 
 def _contains_active(text: str, patterns: tuple[str, ...]) -> bool:
     for pattern in patterns:
-        match = re.search(pattern, text)
-        if match and not _is_negated(text, match.start()):
-            return True
+        for match in re.finditer(pattern, text):
+            if not _is_negated(text, match.start()):
+                return True
     return False
 
 
@@ -81,7 +84,7 @@ _EMERGENCY_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
         "water_electrical",
         (
             r"\bwater\s+(?:near|by|around)\s+(?:the\s+)?(?:electrics?|socket|switch)\b",
-            r"\bwater\s+(?:is\s+)?(?:through|coming\s+through)\s+(?:the\s+)?(?:light|light\s+fitting|ceiling\s+light)\b",
+            r"\bwater\s+(?:is\s+)?(?:(?:coming|dripping|pouring|leaking)\s+)?through\s+(?:(?:the|my|kitchen|bathroom)\s+)*(?:light|light\s+fitting|ceiling\s+light)\b",
             r"\bwater\s+(?:near|by|around)\s+(?:a\s+)?(?:light|light\s+fitting)\b",
         ),
     ),
@@ -149,8 +152,9 @@ def assess_safety(raw_text: str) -> SafetyAssessment:
     if _contains_active(text, _PRIORITY_RULES):
         return SafetyAssessment(
             raw_text=raw_text,
-            status=SafetyStatus.SAFETY_CONCERN,
+            status=SafetyStatus.SAFE,
             safety_script_id=None,
+            priority=True,
         )
 
     return SafetyAssessment(

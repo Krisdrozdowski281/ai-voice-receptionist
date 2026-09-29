@@ -94,6 +94,29 @@ class SchemaContractTests(unittest.TestCase):
         self.assertTrue(CreateLeadPayload.model_fields["raw_problem_text"].is_required())
         self.assertTrue(CreateLeadPayload.model_fields["caller_phone"].is_required())
 
+    def test_unresolved_fields_are_required_but_nullable(self) -> None:
+        data = self._lead_payload()
+        data.update(postcode_normalised=None, address_text=None,
+                    address_match_status="not_found", address_confirmation_status="pending", address_uprn=None)
+        result = CreateLeadPayload.model_validate(data)
+        self.assertIsNone(result.postcode_normalised)
+        self.assertIsNone(result.address_text)
+        for key in ("postcode_normalised", "address_text"):
+            self.assertTrue(CreateLeadPayload.model_fields[key].is_required())
+            with self.subTest(key=key), self.assertRaises(ValidationError):
+                CreateLeadPayload.model_validate({field: value for field, value in data.items() if field != key})
+
+    def test_unresolved_address_cannot_claim_confirmed_identity(self) -> None:
+        data = self._lead_payload()
+        data.update(postcode_normalised=None, address_text=None)
+        for overrides in (
+            {"address_match_status": "matched", "address_confirmation_status": "pending", "address_uprn": None},
+            {"address_match_status": "not_found", "address_confirmation_status": "confirmed", "address_uprn": None},
+            {"address_match_status": "not_found", "address_confirmation_status": "pending", "address_uprn": "123"},
+        ):
+            with self.subTest(overrides=overrides), self.assertRaises(ValidationError):
+                CreateLeadPayload.model_validate({**data, **overrides})
+
     def test_create_lead_keeps_nullable_values_and_raw_text(self) -> None:
         payload = CreateLeadPayload(
             session_id="session-1", raw_problem_text="Water through kitchen light",

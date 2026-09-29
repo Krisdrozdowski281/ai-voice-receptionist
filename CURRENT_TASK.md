@@ -1,12 +1,63 @@
 # Current Task
 
 **Stage:** 2 — Backend contracts and deterministic tools
-**Status:** Completed and accepted by Codex; awaiting Codex to publish the next bounded task
-**Code status:** All 14 clause-7 contracts, health-only FastAPI shell, pure postcode handler, and pure fail-safe safety policy are present. No provider/database integration is enabled.
+**Status:** Stage 2 local backend implementation and A9/A10 fixes reviewed and accepted; production integration gates remain open
+**Code status:** All 14 clause-7 contracts are preserved. Address confirmation, bounded backend handlers, injected Redis/PostgreSQL adapters, and SMS outbox/reconciliation are implemented. No live provider or production database is configured.
 
 ## Current objective
 
-No active Qwen task is assigned. Codex will define and record the next bounded Stage 2 task in this file.
+The approved continuation completes Stage 2's local backend contract, deterministic handlers and acceptance tests. No active Qwen task is assigned. The next stage is the minimal voice loop, subject to the integration gates below; the provider bridge is not implemented or accepted.
+
+## Stage 2 closeout scope
+
+- `app/address_confirmation.py`, `tests/test_address_confirmation.py`: pending candidates, explicit confirmation, correction and invalidation of old UPRNs.
+- `app/backend_tools.py`, `tests/test_backend_tools.py`: schema-validated dispatch, configured budgets, sanitised failures, per-session audit, injected classification, deterministic emergency precedence, raw utterance preservation, backend-owned safety status, lead/SMS actions and outbox worker.
+- `app/postgres_repository.py`, `tests/test_postgres_repository.py`: explicit commit/rollback, business-scoped unique action keys, durable enqueue, exclusive lease claims, reconciliation state, delivery references and queue-age monitoring. Python DB-API driver execution is tested with fakes.
+- `app/stage2_schema.sql`, `tests/test_postgres_integration.py`: version-001 schema proposal and isolated real PostgreSQL SQL checks, including concurrent claims, persistence across connections and deletion cascade. Schema remains unapplied to any real project database.
+- `app/redis_problem_store.py`, `tests/test_redis_problem_store.py`: injected Redis client, atomic append script, emergency preservation, business-scoped keys and activity-refreshed 24-hour TTL. Redis/Lua execution is not live-tested.
+- `app/safety_triage.py`, `tests/test_safety_triage.py`: fixes for repeated triggers following negation and the architecture's water-through-ceiling-light example.
+- `BUILD_PLAN.md`, `HANDOVER.md`, `CURRENT_TASK.md`: stage records only. Existing runner edits and unrelated files are preserved.
+
+## Stage 3 integration gates
+
+- Resolve and verify the selected GPT-Live/Twilio package/version, direct-audio path, session lifecycle, sideband delegation, barge-in, timeouts and duplicate events before provider wiring. LiveKit remains the documented fallback, not an automatically selected replacement.
+- Supply and test the production PostgreSQL connection factory and Redis client. Run reviewed migrations only with explicit database authority; no live migration, purge job or cloud provisioning occurred here.
+- Supply and verify classification and SMS provider adapters. A missing classifier fails safely. SMS lookup must distinguish confirmed absence from unknown outcomes; idempotency and delivery reconciliation must be verified against the actual provider.
+- Human approval of fixed scripts is required before enabling script delivery. The constructor defaults to no approved scripts/templates.
+- A9 resolves early-emergency/missing-postcode capture: required-nullable fields retain an explicitly unresolved identity, with no placeholder property or UPRN. Model, runtime and SQL constraints are covered by regression tests.
+- A10 resolves the no-heating priority distinction: a separate internal marker persists urgent leads while actual safety concerns, emergencies and unknown assessment still stop normal flow. The existing SafetyStatus values and response fields remain unchanged.
+- The 30-second monitor currently measures outbox queue age. Live call-end-to-delivery timing and retry scheduling remain integration checks, not proven pilot performance.
+- Local implementation is complete; live pilot readiness and provider bridge completion are not claimed.
+
+## Earlier address-confirmation checkpoint
+
+- Previous stop: commit `88528aa`, deterministic safety triage; baseline 42 tests passed.
+- Scope: `app/address_confirmation.py`, `tests/test_address_confirmation.py`, and this task/build-plan record.
+- Implemented: pending backend candidate, explicit caller confirmation, decline, verbatim correction, UPRN invalidation and re-resolution; internal pure helpers only, no new voice tool.
+- Checks: `.venv\Scripts\python.exe -m unittest discover -s tests -v` (51 passed); `.venv\Scripts\python.exe -m compileall -q app tests` (passed); `git diff --check` (passed).
+- Additional available check: `.venv\Scripts\python.exe -m pytest -q` (51 passed, 43 subtests, three existing deprecation warnings). No separate type checker is configured in `pyproject.toml`.
+- Existing runner edits, `.cline/`, and `grep_arch.py` preserved. No stage-runner reset or baseline manipulation performed.
+- Automated closeout not invoked: this continuation leaves local changes for review and does not trigger commit/push or external actions.
+- Bridge gates still outstanding: exact provider package/version, direct audio, session lifecycle, sideband/delegation, interruption/barge-in, timeouts and duplicate-event handling. No live compatibility claim is made.
+
+## Stage 2 final acceptance evidence
+
+- `.venv\Scripts\python.exe -m unittest discover -s tests -q`: 117 passed, no skips, with the disposable PostgreSQL test instance selected.
+- `.venv\Scripts\python.exe -m pytest -q`: 117 passed, 50 subtests, three existing dependency deprecation warnings, no skips.
+- `.venv\Scripts\python.exe -m compileall -q app tests`: passed.
+- `git diff --check`: passed; existing line-ending normalization notices only.
+- Set `VOICE_STAGE2_TEST_CONTAINER=voice-receptionist-stage2-test` in the test shell to include the nine PostgreSQL integration tests; ordinary runs skip those nine if no disposable instance is selected.
+- Disposable instance uses cached PostgreSQL 17 image `public.ecr.aws/supabase/postgres:17.6.1.143`, `--network none`, `--tmpfs /tmp:rw,size=256m`, postgres OS user and `/tmp/stage2-pg` data. No project service or existing database is used.
+- Redis/client and Python DB-API behaviour are tested with doubles; actual PostgreSQL SQL/schema, durable commit across connections and competing lease claims are tested on the isolated engine.
+- User requested review/fix and push of this checkpoint. Codex reviewed the implementation and A9/A10 contract changes, ran acceptance checks and uses a direct scoped Git checkpoint. The older Cline baseline is preserved; no automated closeout success is claimed. No paid call, deployment or real migration occurred.
+
+## A9/A10 fix scope and review
+
+- `ARCHITECTURE.md`, `AMENDMENTS.md`, `HANDOVER.md`: document required-nullable unresolved lead addresses and the distinction between priority and a safety flag.
+- `app/schemas.py`, `tests/test_schemas.py`: required keys may hold null; unresolved fields cannot claim matched/confirmed identity or UPRN.
+- `app/backend_tools.py`, `app/safety_triage.py`, `app/redis_problem_store.py` and their tests: priority remains internal; otherwise-safe priority leads are stored urgent, with emergency/unknown gates preserved.
+- `app/stage2_schema.sql`, `tests/test_postgres_integration.py`: PostgreSQL enforces unresolved-address identity constraints and stores emergency leads with explicit nulls.
+- Review includes all Stage 2 checkpoint files listed above; pre-existing runner edits, `.cline/` and `grep_arch.py` are excluded from the commit.
 
 ## Completed files in scope
 

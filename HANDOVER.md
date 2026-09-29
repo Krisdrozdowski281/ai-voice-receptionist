@@ -1,8 +1,8 @@
 # UK Trades AI Receptionist
 
 **Project:** AI phone receptionist for UK trades businesses, sold with a website  
-**Status:** Stage 2 contract, health-shell, and postcode-handler milestones implemented and verified locally. Stage 1 provider research is complete; first pilot scope approved; pricing and booking are deferred until pilot gates pass.
-**Last updated:** 2026-09-26  
+**Status:** Stage 2 local backend implementation/tests and A9/A10 fixes reviewed and accepted. Production integration and pilot gates remain open; pricing and booking stay deferred.
+**Last updated:** 2026-09-29
 **Owner:** [your name]
 
 **Companion file:** `ARCHITECTURE.md` — the binding architectural contract. Read it before writing any code.
@@ -11,7 +11,7 @@
 
 ## 0. Read this first
 
-Current implementation status: Stage 1 provider research is complete. The repository contains typed contracts for the 14 clause-7 tools, a health-only FastAPI shell, a pure postcode handler, and deterministic tests. The selected telephony transport, external providers, database connections, pricing, and booking remain disabled.
+Current implementation status: Stage 1 provider research is recorded. Stage 2 local backend code now includes the 14 clause-7 contracts, health-only FastAPI shell, postcode/safety/address helpers, bounded tool dispatch, injected classification and Redis state, PostgreSQL lead/outbox adapters, audit and SMS reconciliation. An unapplied schema proposal has SQL tests against disposable PostgreSQL; Python database and Redis clients use test doubles. The selected telephony transport, external providers, production database connections, pricing and booking remain disabled. See `CURRENT_TASK.md` for acceptance evidence and unresolved integration/contract gates.
 
 Three things before you touch anything:
 
@@ -364,6 +364,8 @@ Do not trust agent-generated code for these without running it yourself:
 | 2026-09-26 | A6 | Added fail-safe safety triage and expanded acceptance coverage | Safety failures must stop commercial flow and escalate |
 | 2026-09-26 | A7 | Reframed unit economics as measured estimates with representative/high-usage recalculation | Avoid setting allowances or overage rates on unmeasured assumptions |
 | 2026-09-26 | A8 | Added phase gates with recorded acceptance results and blocking critical failures | Calendar time alone is not evidence of readiness |
+| 2026-09-29 | A9 | Required-nullable unresolved lead postcode/address fields | Persist emergency or callback leads without fabricated property data |
+| 2026-09-29 | A10 | Separate vulnerable-no-heating priority from safety escalation | Persist urgent lead priority while preserving actual emergency and unknown-assessment gates |
 
 **Rule:** amend `ARCHITECTURE.md` before amending the code. When a real call reveals a gap, the fix is a new clause plus a new tool, not a prompt tweak.
 

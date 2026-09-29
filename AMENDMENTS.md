@@ -1,10 +1,10 @@
 # UK Trades AI Receptionist — Proposed Amendments
 
 **Purpose:** Record proposed changes arising from the architecture review.  
-**Status:** Proposed; not yet applied to `ARCHITECTURE.md` or `HANDOVER.md`.  
+**Status:** Historical A1–A8 proposals are adopted in the architectural log. A9–A10 are applied for the user-requested Stage 2 fix.
 **Date:** 2026-09-26
 
-This file is the single review/amendment record. The two source documents remain unchanged. Apply these amendments to them only after reviewing and accepting this file. If a proposed item conflicts with either source document before adoption, the existing source documents continue to govern.
+This file records the historical proposals and subsequent fixes. `ARCHITECTURE.md` and its amendment log are the binding adopted contract; unapplied proposals do not override it.
 
 ---
 
@@ -110,4 +110,12 @@ The current GPT-Live price is confirmed at $0.05 per minute billed per second, w
 - [ ] Update amendment logs in both source documents.
 - [ ] Preserve this file as the record; do not treat it as silently changing either source document.
 
-*End of proposed amendments.*
+## A9. Capture leads before address collection
+
+Applied in architectural version 1.3 for the requested Stage 2 fix. `postcode_normalised` and `address_text` remain required keys but may be null for unresolved emergency or manual-callback leads. No placeholder property is inferred; unresolved fields cannot be marked matched or confirmed and cannot carry a UPRN. Existing tool names and response envelopes remain unchanged.
+
+## A10. Separate priority from a safety flag
+
+Applied in architectural version 1.3 for the requested Stage 2 fix. Vulnerable-occupant no-heating priority is an internal marker, not a `SAFETY_CONCERN` by itself. When the assessment is otherwise safe, the backend persists urgent lead priority. An emergency, actual safety concern or unknown assessment still invokes the existing fail-safe gate. Pilot pricing and booking remain disabled.
+
+*End of amendment record.*

@@ -1,6 +1,6 @@
 # UK Trades AI Receptionist — Build Plan
 
-**Status:** Stage 1 complete; Stage 2 contracts, health-only shell, postcode handler, and fail-safe safety gate complete. Stage 2 continues under separately scoped Codex tasks.
+**Status:** Stage 1 documented complete; Stage 2 local backend implementation/tests and A9/A10 fixes accepted (117 tests passed including nine isolated PostgreSQL integration checks). Stage 3 remains behind the recorded provider and runtime integration gates.
 **Authority:** `ARCHITECTURE.md` is binding. `HANDOVER.md` contains the business and phase requirements.
 
 ## Five approved build stages
@@ -17,7 +17,7 @@
 
 ### Stage 2 — Build the backend contract and tests
 
-**Progress:** the contract milestone is complete locally: all 14 normative clause-7 tools have typed request/response contracts; `create_lead.payload`, status enums, timeout and failure envelopes, idempotency validation, and the PostgreSQL boundary plan are recorded. The health-only FastAPI shell exposes only `/health`, with docs/OpenAPI routes disabled. The pure `validate_postcode` handler uses the existing postcode gate and typed envelopes, without adding an HTTP route. The deterministic safety triage and fixed-script lookup boundary is now implemented and tested. The full suite passes 42 tests. No live migration or provider integration has been implemented.
+**Progress:** all 14 normative clause-7 tool names, enums and response envelopes are preserved; A9 deliberately permits required-nullable unresolved lead address fields. The health-only FastAPI shell still exposes only `/health`. Pure postcode, safety and address-confirmation helpers, backend capture/reassessment, audited bounded dispatch, injected classification, Redis problem-state and PostgreSQL lead/outbox adapters are implemented. The final suite passes 117 tests, including nine tests against an isolated PostgreSQL engine. The unapplied schema proposal covers lead payloads, action-key uniqueness, outbox leases/delivery state, audit and retention metadata. Pricing/booking/provider tools remain unavailable. No live migration or provider integration is enabled.
 
 **Qwen read order:** begin with `CURRENT_TASK.md` for the exact active assignment, then use this `BUILD_PLAN.md` for its place and boundaries in the staged work. Consult `ARCHITECTURE.md` as the binding technical constraint and `HANDOVER.md` for supporting business/project context; those documents do not replace the current task and build plan.
 
@@ -27,9 +27,11 @@
 
 **Next acceptance checks:** `.venv\Scripts\python.exe -m unittest discover -s tests -v`, `.venv\Scripts\python.exe -m compileall -q app tests`, and `git diff --check`. Leave the work uncommitted for Codex review.
 
-Stage 2 acceptance checks for the safety gate passed (30 tests, compileall, and diff check); Codex reviewed and accepted the implementation, then committed and pushed it. The deterministic safety-trigger matcher and fixed-script lookup task is also complete (42 tests, compileall, and diff check). Continue Stage 2 through separately scoped tasks for address confirmation, lead creation, retry/timeout handling, and SMS outbox before advancing to the voice loop. Safety scripts require Codex review against current authoritative guidance before use. The PostgreSQL atomic active-booking constraint remains a later, booking-gated migration. Codex must publish each exact task and acceptance checks before Qwen starts it.
+Stage 2's local implementation now includes address confirmation, backend capture/reassessment and script handlers, injected classification, audit, PostgreSQL lead/idempotency/outbox operations, timeout reconciliation, delivery monitoring and atomic Redis problem-state append. Real PostgreSQL schema/SQL tests use a disposable network-isolated instance; DB-API and Redis clients use test doubles. See `CURRENT_TASK.md` for the closeout scope and precise integration gates. Production drivers, providers, migrations and pilot performance remain unverified. Safety scripts require human review against current authoritative guidance before use. The PostgreSQL active-booking constraint remains a later booking-gated migration.
 
 ## Latest automated handoff result
+
+Latest local continuation: Stage 2 local backend implementation and acceptance checks are complete. Address confirmation, lead/idempotency handling, timeout reconciliation and the SMS outbox are implemented and locally tested. A9/A10 resolve early-emergency nullable-address capture and separate priority from a safety flag. DB-API driver, Redis execution, actual classification/SMS providers and script approval remain integration gates listed in `CURRENT_TASK.md`. Existing runner edits remain preserved. No bridge completion is claimed.
 
 - Completed: 2026-09-29
 - Task: Stage 2 — deterministic safety triage and fixed-script lookup
