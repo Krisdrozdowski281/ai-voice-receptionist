@@ -366,6 +366,7 @@ Do not trust agent-generated code for these without running it yourself:
 | 2026-09-26 | A8 | Added phase gates with recorded acceptance results and blocking critical failures | Calendar time alone is not evidence of readiness |
 | 2026-09-29 | A9 | Required-nullable unresolved lead postcode/address fields | Persist emergency or callback leads without fabricated property data |
 | 2026-09-29 | A10 | Separate vulnerable-no-heating priority from safety escalation | Persist urgent lead priority while preserving actual emergency and unknown-assessment gates |
+| 2026-09-30 | A11 | Permit direct browser-to-OpenAI WebRTC media after backend SDP exchange; retain server-only credentials and tool control | Align the Stage 3 browser test with the documented GPT-Live media path without moving business authority client-side |
 
 **Rule:** amend `ARCHITECTURE.md` before amending the code. When a real call reveals a gap, the fix is a new clause plus a new tool, not a prompt tweak.
 

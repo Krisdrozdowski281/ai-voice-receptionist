@@ -1,15 +1,27 @@
 # Current Task
 
 **Stage:** 3 — Minimal voice loop
-**Status:** Mock-only voice-loop checkpoint reviewed and accepted. Stage 3 remains open; live GPT-Live and telephony integration are not verified.
+**Status:** Mock-only voice-loop and browser-media checkpoints. Stage 3 remains open; live GPT-Live and telephony integration are not verified.
 **Code status:** All 14 clause-7 contracts are preserved. Address confirmation, bounded backend handlers, injected Redis/PostgreSQL adapters, and SMS outbox/reconciliation are implemented. No live provider or production database is configured.
 
 ## Current objective
 
-Implement Stage 3 incrementally. This local checkpoint provides a provider-neutral session/delegation boundary and a mock-tested voice runtime for disclosure evidence and transcript fragments. Backend tools remain the only business-action path. A real GPT-Live/Twilio adapter, browser media, actual disclosure playback, and the production phone bridge are not implemented or accepted by this checkpoint.
+Implement Stage 3 incrementally. The earlier checkpoint provides a provider-neutral session/delegation boundary and mock-tested voice runtime for disclosure evidence and transcript fragments. The newer browser-media adapter is still offline and not connected to a backend session endpoint. Backend tools remain the only business-action path. A live GPT-Live/Twilio adapter, actual disclosure playback, and the production phone bridge are not implemented or accepted by either checkpoint.
+
+## Stage 3 browser-media slice (2026-09-30)
+
+- Owner approved direct browser-to-OpenAI WebRTC **media only**; project API key, session creation, sideband and tools remain backend-owned. `ARCHITECTURE.md` clause 9/A11 records the exception before code.
+- `app/browser_audio.mjs` implements browser media negotiation through an injected backend SDP exchange and requires a matching `session.started` before activation. It suppresses browser delegation payloads and cleans up on disconnect, timeout or `session.closed`.
+- `tests/test_browser_audio.mjs` uses deterministic Node fakes; no microphone, network, credential or billed provider session is used. This adapter is not yet connected to a server endpoint or UI. The authenticated, authorised, rate-limited backend session creation and sideband control path remain required before a live browser test.
+- Check: `node --test tests/test_browser_audio.mjs`. The existing Python test, compile and diff checks remain required.
 
 ## Files in scope
 
+- `ARCHITECTURE.md`
+- `AMENDMENTS.md`
+- `HANDOVER.md`
+- `app/browser_audio.mjs`
+- `tests/test_browser_audio.mjs`
 - `app/voice_session.py`
 - `tests/test_voice_session.py`
 - `app/voice_runtime.py`

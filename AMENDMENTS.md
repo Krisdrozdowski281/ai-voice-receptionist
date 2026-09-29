@@ -118,4 +118,8 @@ Applied in architectural version 1.3 for the requested Stage 2 fix. `postcode_no
 
 Applied in architectural version 1.3 for the requested Stage 2 fix. Vulnerable-occupant no-heating priority is an internal marker, not a `SAFETY_CONCERN` by itself. When the assessment is otherwise safe, the backend persists urgent lead priority. An emergency, actual safety concern or unknown assessment still invokes the existing fail-safe gate. Pilot pricing and booking remain disabled.
 
+## A11. GPT-Live browser WebRTC media boundary
+
+Applied in architectural version 1.4 after owner confirmation on 2026-09-30. The browser may carry direct WebRTC audio to OpenAI after backend-mediated SDP exchange; it never receives the project API key or owns tools. Session creation remains disabled until backend authentication, authorisation, rate limiting and sideband control are verified. This narrows the prior browser-to-backend-only rule for media only; no telephony or paid session is authorised by this amendment.
+
 *End of amendment record.*

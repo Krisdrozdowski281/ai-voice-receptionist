@@ -1,6 +1,6 @@
 # UK Trades AI Receptionist — Architectural Contract
 
-**Version:** 1.3
+**Version:** 1.4
 **Status:** Binding for all code generation and review  
 **Owner:** [your name]  
 **Applies to:** All AI coding agents, all human contributors
@@ -275,9 +275,10 @@ The first live pilot handles unanswered or after-hours calls only. It discloses 
 ## 9. Security and secrets
 
 - The OpenAI API key, Twilio credentials, Ideal Postcodes key, and database URLs exist **only** in backend environment variables.
-- The browser client holds **no** secrets. It speaks only to your backend.
+- The browser client holds **no** secrets. For the approved GPT-Live WebRTC browser test, it sends its SDP offer to the backend, which creates the session using the private API key. After negotiation, microphone and assistant audio travel directly between the browser and OpenAI over WebRTC. This media exception does not grant the browser authority over tools or business actions.
 - The sideband WebSocket connection to GPT-Live-1 is established **server-side only**.
 - No tool call originates from client-side JavaScript.
+- Browser session creation is disabled until an authenticated, authorised, rate-limited backend endpoint and server-side tool-control path are verified. A local mock connection is not evidence of live readiness.
 
 Any agent-generated code placing a credential in client-side code is a contract violation and must be rejected at review.
 
