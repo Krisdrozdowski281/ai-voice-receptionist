@@ -183,3 +183,9 @@ Official OpenAI documentation checked for the Stage 3 browser adapter: `https://
 - Installed `twilio-agent-connect[server,gpt-live]>=2.4.0,<3` locally; pip resolved 2.5.0 on Python 3.14. The public `GPTLiveProviderConfig`, `VoiceChannel`, and `GPTLiveProvider` surface was checked and exercised with fake TAC objects. The documented audio format is `audio/pcmu` at 8000 Hz.
 - Verified that `GPTLiveProvider` dispatches registered `TACTool` wrappers itself. Future integration must make those wrappers call the existing backend-owned tools; do not place business decisions or direct external actions in the TAC wrapper. This remains an architecture integration gate.
 - No real Twilio/OpenAI credentials, environment keys, server, HTTP/WebSocket call, phone number, or live call was used. The package is now declared in `pyproject.toml`; production wiring and real call behavior remain unverified. Official SDK source: https://github.com/twilio/twilio-agent-connect-python .
+
+## GPT-Live strict tool schema translation — 2026-09-30
+
+- OpenAI's official function-calling guide requires `additionalProperties: false` on every object and every property in `required` when strict mode is enabled; optional parameters must allow null. Source: https://developers.openai.com/api/docs/guides/function-calling .
+- The structured outputs guide documents the supported JSON Schema subset and confirms unsupported validation metadata is rejected. Source: https://developers.openai.com/api/docs/guides/structured-outputs . The provider translator emits supported schema keywords; backend Pydantic validation remains authoritative for the original contract constraints.
+- Added pure local schema translation for all 14 `TOOL_MODELS` entries. These schemas have not been published to GPT-Live or registered with Twilio Agent Connect. No tool descriptions or receptionist instructions were authored.

@@ -1,5 +1,74 @@
 # Current Task
 
+## Completed task: strict GPT-Live tool parameter schemas from clause 7
+
+Generate provider-facing parameter schemas from the existing 14 clause-7 Pydantic request contracts. Mark every object closed, require every property, preserve nullable fields, and translate the sole defaulted argument (`hold_slot.ttl_seconds`) to explicit nullable input so the later backend adapter can map null to the existing backend default. Do not publish schemas, invent business descriptions, implement tool execution, write prompts, or wire providers.
+
+### Files in scope
+
+- `app/live_tool_schemas.py`
+- `tests/test_live_tool_schemas.py`
+- `CURRENT_TASK.md`
+- `BUILD_PLAN.md`
+- `STAGE_1_PROVIDER_RESEARCH.md`
+
+### Acceptance checks
+
+- `.venv\Scripts\python.exe -m unittest discover -s tests -v`
+- `.venv\Scripts\python.exe -m compileall -q app tests`
+- `git diff --check`
+
+### Guardrails
+
+- `ARCHITECTURE.md` clauses 7, 7.1, 10 and the provider-boundary warning govern this task.
+- Derive schemas only from `TOOL_MODELS`; do not add/remove tools or fields.
+- Strict-mode schemas must close every object and make every property required; optional semantics must remain explicit nullable values.
+- Keep the translator pure and deterministic. It must not construct a provider client, publish schemas, execute tools, or access credentials.
+- Push only these scoped files after acceptance checks; preserve unrelated work.
+
+**Status:** Completed.
+
+### Completion record (2026-09-30)
+
+- Added a pure schema translator derived from `TOOL_MODELS` for all 14 normative tools. It inlines local model references, closes each object, requires all properties, keeps explicit nullable fields, and normalizes Pydantic's `const` representation to `enum`.
+- OpenAI strict tool-schema requirements and supported JSON Schema subset were checked against the official [function calling](https://developers.openai.com/api/docs/guides/function-calling) and [structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs) documentation. Unsupported validation metadata remains enforced by the backend Pydantic contracts.
+- `hold_slot.ttl_seconds` is required and nullable provider-side; the existing backend's default of 120 remains authoritative. The future adapter must omit this field when it receives null.
+- Acceptance: 172 tests passed, 9 PostgreSQL integration tests skipped; compileall passed; `git diff --check` passed. No provider request or runtime schema publication occurred.
+- No live tool integration or descriptions are approved by this task.
+
+---
+
+## Active task: thin Twilio Agent Connect tool adapters into BackendTools
+
+Create one TAC `TACTool` wrapper per existing clause-7 tool. Each wrapper must bind the server-owned session identity, validate untrusted provider arguments, normalize `hold_slot.ttl_seconds: null` to the backend's existing default, and delegate only through the existing `BackendTools` interface. Use existing names and contract-derived schemas; do not invent business descriptions, implement tool behavior, alter pilot gates, configure prompts, connect providers, or enable production wiring. Where the current `BackendTools` API cannot safely accept one of the 14 operations or server-trusted context, fail closed and document that specific integration gap rather than bypassing it.
+
+### Files in scope
+
+- `app/twilio_backend_tools.py`
+- `tests/test_twilio_backend_tools.py`
+- `CURRENT_TASK.md`
+- `BUILD_PLAN.md`
+- `STAGE_1_PROVIDER_RESEARCH.md`
+
+### Acceptance checks
+
+- `.venv\Scripts\python.exe -m unittest discover -s tests -v`
+- `.venv\Scripts\python.exe -m compileall -q app tests`
+- `git diff --check`
+
+### Guardrails
+
+- `BackendTools` remains the sole authority for business operations, state, safety, audit, budgets, and persistence (Architecture clauses 6.2, 7, 7.1, 10).
+- Bind session IDs from the server-created authenticated provider session; never accept a model-supplied session ID as authority.
+- Preserve raw transcript evidence; do not treat model-generated summaries as caller quotations.
+- Do not add or expose pricing/booking actions beyond the existing backend pilot gates.
+- No Twilio server, credentials, prompt, webhook, phone number, provider calls, or live-call test.
+- Push only this task's scoped files after checks pass; preserve unrelated work.
+
+**Status:** Ready to start after the schema checkpoint is pushed.
+
+---
+
 ## Completed task: Twilio Agent Connect GPT-Live runtime compatibility (mock-only)
 
 Verified the Stage 1 selected telephony path against the official Twilio Agent Connect Python SDK. Confirmed its GPT-Live provider/configuration API and exercised the public integration surface with fakes only. Added the dependency after it resolved compatibly. No Twilio server was started; no Twilio/OpenAI API call, phone number, real credential, receptionist prompt/schema, or production wiring was added.
