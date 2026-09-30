@@ -1,7 +1,40 @@
 # Current Task
 
 **Stage:** 3 — Minimal voice loop
-**Status:** Completed locally — mock GPT-Live Responses sideband event bridge. Provider/session wiring remains disabled.
+**Status:** Completed locally — mock-tested OpenAI SDK session/sideband adapter. `app.main` remains unconfigured; live provider/runtime gates remain open.
+
+## Completed task: OpenAI SDK session provider adapter (mock-only)
+
+Implemented the documented asynchronous OpenAI SDK boundary: create one GPT-Live WebRTC session from a browser SDP offer, immediately attach a server sideband, and run the accepted `GPTLiveSidebandEventBridge`. The adapter requires server-supplied GPT-Live Responses session configuration and a `VoiceSession` factory. `app.main` remains unconfigured. Added the official SDK realtime extra as a dependency. Fake SDK objects only; no package install, credentials, live request/session, UI, or deployment.
+
+### Files in scope
+
+- `pyproject.toml`
+- `app/openai_live_provider.py`
+- `tests/test_openai_live_provider.py`
+- `CURRENT_TASK.md`
+- `BUILD_PLAN.md`
+- `STAGE_1_PROVIDER_RESEARCH.md`
+
+### Acceptance checks
+
+- `.venv\Scripts\python.exe -m unittest discover -s tests -v`
+- `.venv\Scripts\python.exe -m compileall -q app tests`
+- `git diff --check`
+
+### Guardrails
+
+- The provider is injectable only; no OpenAI client is constructed by app startup.
+- Never retry session creation after a timeout or uncertain result. Do not log or return SDP/provider diagnostics.
+- Attach sideband before returning SDP to the browser. Keep it open through `session.closed`; connection loss is incomplete finalization and fails the `VoiceSession` closed.
+- The official guide reports a billed initialization duration. This task is mock-only and performs no provider request.
+
+### Completion record (2026-09-30)
+
+- Added `app/openai_live_provider.py`: injected SDK client/config/factory, bounded single-attempt session creation, server sideband attach before returning SDP, event pump, and fail-closed handling when the sideband ends before `session.closed`.
+- Added six deterministic fake-only provider adapter tests. Added `openai[realtime]>=3.20.0,<4`; package was not installed and no client was constructed at app startup.
+- Official SDK `v3.20.0` method shape and current WebRTC/sideband API documentation were reviewed; exact installed-runtime compatibility remains unverified.
+- No live OpenAI request/session, credentials, UI, deployment, or business prompt/tool config was added. No next task is assigned.
 
 ## Completed task: GPT-Live sideband event bridge (mock-only)
 
@@ -28,7 +61,7 @@ Implement a provider event adapter for GPT-Live Responses delegation. Parse comp
 - Added 8 deterministic fake-based sideband tests. No SDK dependency, provider network call, secret, live session, or application wiring was added.
 - Acceptance: `.venv\Scripts\python.exe -m unittest discover -s tests -q` (157 tests passed, 9 isolated PostgreSQL tests skipped); compileall passed; `git diff --check` passed with existing line-ending notices.
 - Official GPT-Live request/event facts and URLs are recorded in `STAGE_1_PROVIDER_RESEARCH.md`. Sideband event delivery and SDK compatibility remain unverified at runtime.
-- No commit or push was performed. No next task is assigned.
+- Commit `4371f8f` pushed to `origin/main`. No next task was assigned at that checkpoint.
 
 ## Previous completed checkpoint: browser SDP endpoint
 
