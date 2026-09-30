@@ -403,6 +403,43 @@ Assess whether the documented `session.delegation.created.offset_ms` provides a 
 
 **Next gate:** do not enable backend actions or live calls until the project supplies (1) an approved caller-turn/transcript source that meets Architecture raw-text requirements, (2) a source-reviewed GPT-Live interruption mapper, and (3) owner-approved receptionist/disclosure/tool wording. The code path remains unmounted from `app.main`; no current safe local step can satisfy those missing external facts.
 
+## Completed task: prepare human review packet for fixed UK safety scripts
+
+Compare each local fixed safety script against current authoritative UK guidance and present the exact script, evidence, and open owner decisions. This packet is preparatory only: do not edit or approve script wording, and do not enable live calls.
+
+### Files in scope
+
+- `app/safety_triage.py` (read-only)
+- `SAFETY_SCRIPT_REVIEW.md`
+- `CURRENT_TASK.md`
+- `BUILD_PLAN.md`
+- `STAGE_1_PROVIDER_RESEARCH.md`
+
+### Acceptance checks
+
+- Compare all fixed-script IDs and the lockout emergency case against current primary guidance.
+- `.venv\Scripts\python.exe -m unittest discover -s tests -v`
+- `.venv\Scripts\python.exe -m compileall -q app tests`
+- `git diff --check`
+
+### Guardrails
+
+- Do not alter or approve safety wording; only the owner can close Architecture 8.5's human-review gate.
+- Prefer current UK government, HSE, NHS, emergency-service, or relevant safety-body sources.
+- Distinguish factual alignment from questions that need an owner decision.
+- No provider call, live call, prompt, or production wiring.
+- Push only scoped files after checks; preserve unrelated work.
+
+**Status:** Review packet prepared; owner approval remains outstanding.
+
+### Completion record (2026-09-30)
+
+- Compared all five fixed script IDs and the lockout-with-vulnerability escalation case with National Gas, Cadent, HSE, NHS, Electrical Safety First, the Met Office, and GOV.UK fire guidance.
+- Recorded exact current text, source-supported coverage, and specific owner decisions in [SAFETY_SCRIPT_REVIEW.md](SAFETY_SCRIPT_REVIEW.md). No safety script or test was changed and no script is marked approved.
+- Acceptance: 204 tests passed, 9 PostgreSQL tests skipped; compileall and diff check passed. Source research only; no live system was used.
+
+**Next gate:** project owner must review/approve or revise the scripts in `SAFETY_SCRIPT_REVIEW.md`. The transcript boundary, interruption mapper, and business/disclosure wording gates also remain unresolved before any live call.
+
 ---
 
 ## Completed task: Twilio Agent Connect GPT-Live runtime compatibility (mock-only)

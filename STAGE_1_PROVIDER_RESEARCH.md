@@ -240,3 +240,8 @@ Official OpenAI documentation checked for the Stage 3 browser adapter: `https://
 - OpenAI documents `session.delegation.created.offset_ms` alongside transcript `start_ms`/`end_ms`, but the delegation event carries metadata rather than the caller task text. Filtering fragments by `end_ms <= offset_ms` can exclude later/straddling text; it cannot identify one user utterance, exclude all prior turns, or prove delivery is complete because fragments can arrive unevenly and there is no completed-turn/watermark event.
 - The example offset is documented under client delegation; the selected TAC app config uses Responses delegation. No reviewed source guarantees this event shape as an utterance boundary for the current path. Keep transcript journal advisory and disconnected from `TrustedCallContext`.
 - Sources: https://developers.openai.com/api/docs/guides/live-delegation and https://developers.openai.com/api/docs/guides/live-conversations .
+
+## UK fixed safety-script review packet â€” 2026-09-30
+
+- Prepared `SAFETY_SCRIPT_REVIEW.md` by comparing the existing gas, CO, electrical, water/electrical, and flooding script text (plus lockout escalation) with National Gas, Cadent, HSE, NHS, Electrical Safety First, Met Office, and GOV.UK guidance.
+- Flagged owner decisions around evacuation/non-re-entry, CO symptom escalation, fire response, safe electrical isolation, stopcock direction, and the lockout escalation phrase. No script was edited or approved; Architecture clause 8.5 still requires owner review before real calls.
