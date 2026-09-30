@@ -94,6 +94,32 @@ class TwilioBackendAdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(forwarded["payload"]["caller_phone"], "+447700900123")
         self.assertEqual(supplied_payload["raw_problem_text"], "model summary")
 
+    async def test_safety_reassessment_and_script_use_backend_evidence(self) -> None:
+        backend = BackendProbe()
+        backend.problem_id = "problem-server-owned"
+        backend.safety_script_id = "script-approved-by-backend"
+        tools = create_twilio_backend_tools(
+            backend,
+            lambda: TrustedCallContext(
+                "server-session", caller_utterance="Caller safety detail"
+            ),
+        )
+        await find_tool(tools, "reassess_safety")(
+            problem_id="model-picked-problem", new_utterance="model invented detail"
+        )
+        await find_tool(tools, "get_safety_script")(
+            safety_script_id="model-picked-script"
+        )
+        self.assertEqual(backend.calls, [
+            ("reassess_safety", {
+                "problem_id": "problem-server-owned",
+                "new_utterance": "Caller safety detail",
+            }),
+            ("get_safety_script", {
+                "safety_script_id": "script-approved-by-backend",
+            }),
+        ])
+
     async def test_wrong_server_session_fails_without_backend_dispatch(self) -> None:
         backend = BackendProbe()
         tools = create_twilio_backend_tools(

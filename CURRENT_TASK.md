@@ -160,7 +160,10 @@ Use the verified `CallSid` correlation to build a mock-only per-call registry/fa
 ### Files in scope
 
 - `app/twilio_call_context.py`
+- `app/twilio_backend_tools.py`
+- `pyproject.toml`
 - `tests/test_twilio_call_context.py`
+- `tests/test_twilio_backend_tools.py`
 - `CURRENT_TASK.md`
 - `BUILD_PLAN.md`
 - `STAGE_1_PROVIDER_RESEARCH.md`
@@ -180,7 +183,47 @@ Use the verified `CallSid` correlation to build a mock-only per-call registry/fa
 - No app startup, production webhook, credentials, prompt wording, server, provider calls, or live calls.
 - Push scoped files after checks; preserve unrelated work.
 
-**Status:** Ready to start after TwiML preamble checkpoint is pushed.
+**Status:** Completed locally; disclosure preamble checkpoint `932a9b0` is pushed.
+
+### Completion record (2026-09-30)
+
+- Added `TwilioCallRegistry`, `PerCallGPTLiveProviderConfig`, and a narrow `PerCallGPTLiveProvider` subclass. The provider rejects Media Stream starts without a prior registered TwiML CallSid, routes function calls to only that call's tool map, and removes its context during cleanup.
+- A pending signed-call context expires after 60 seconds if no Media Stream starts. Active contexts remain until provider cleanup. Tests cover concurrent calls, distinct caller transcripts/numbers, duplicate/mismatched registrations, pending expiry, unknown call IDs, and close cleanup.
+- The provider adapter replaces model-supplied `reassess_safety` utterance/problem ID and safety script ID with trusted transcript/backend state. The SDK's executable process-global TACTool config is rejected in this provider mode.
+- The implementation overrides TAC 2.5.0 internal `_register_call`, `_run_tool_call`, and `_cleanup_call` seams, so `pyproject.toml` now pins the reviewed `twilio-agent-connect[server,gpt-live]==2.5.0`. Revalidate before changing that dependency.
+- Acceptance: 192 tests passed, 9 PostgreSQL integration tests skipped; compileall and diff check passed. No server, provider request, live call, credentials, or production wiring was used.
+- The registry factory is not wired to the server's signed callback yet; the transcript source remains injected. Duplicate function-event processing is not yet routed through `VoiceSession` on this TAC path.
+
+---
+
+## Active task: route TAC tool calls through per-call VoiceSession lifecycle
+
+Bind the existing provider-neutral `VoiceSession` to the per-call TAC dispatch path so tool execution uses its event/delegation deduplication, timeout, interruption, stale-result, and close policies. Override the narrow TAC function-call event seam only as needed. Add fake tests for duplicate function-call IDs, active/closed call state, late results, one result delivery, and sanitized failures. Keep one VoiceSession and port per registered CallSid. Do not wire `app.main`, start the server, configure prompts/webhooks, call providers, or run live calls.
+
+### Files in scope
+
+- `app/twilio_call_context.py`
+- `app/twilio_voice_session.py`
+- `tests/test_twilio_call_events.py`
+- `CURRENT_TASK.md`
+- `BUILD_PLAN.md`
+- `STAGE_1_PROVIDER_RESEARCH.md`
+
+### Acceptance checks
+
+- `.venv\Scripts\python.exe -m unittest discover -s tests -v`
+- `.venv\Scripts\python.exe -m compileall -q app tests`
+- `git diff --check`
+
+### Guardrails
+
+- BackendTools remains the only business-operation executor; VoiceSession owns duplicate/lifecycle handling only.
+- Use the provider's stable completed function-call item and call ID; do not infer IDs from payload text.
+- Duplicate calls must not cause duplicate backend work or multiple result sends.
+- No global session state, app startup, credentials, webhook/server, provider request, or live call.
+- Push scoped files after checks; preserve unrelated work.
+
+**Status:** Ready to start after the per-call isolation checkpoint is pushed.
 
 ---
 

@@ -64,6 +64,11 @@ def _executor_for(
                 # Raw text is server-captured transcript evidence, never a
                 # model-generated quotation or summary.
                 forwarded["raw_text"] = context.caller_utterance or ""
+            elif tool_name == "reassess_safety":
+                forwarded["problem_id"] = backend.problem_id or ""
+                forwarded["new_utterance"] = context.caller_utterance or ""
+            elif tool_name == "get_safety_script":
+                forwarded["safety_script_id"] = backend.safety_script_id or ""
             elif tool_name == "create_lead":
                 payload = forwarded.get("payload")
                 if not isinstance(payload, dict):
