@@ -1,7 +1,41 @@
 # Current Task
 
+## Completed task: Twilio Agent Connect GPT-Live runtime compatibility (mock-only)
+
+Verified the Stage 1 selected telephony path against the official Twilio Agent Connect Python SDK. Confirmed its GPT-Live provider/configuration API and exercised the public integration surface with fakes only. Added the dependency after it resolved compatibly. No Twilio server was started; no Twilio/OpenAI API call, phone number, real credential, receptionist prompt/schema, or production wiring was added.
+
+### Files in scope
+
+- `pyproject.toml`
+- `tests/test_twilio_agent_connect_compat.py`
+- `CURRENT_TASK.md`
+- `BUILD_PLAN.md`
+- `STAGE_1_PROVIDER_RESEARCH.md`
+
+### Acceptance checks
+
+- `.venv\Scripts\python.exe -m unittest discover -s tests -v`
+- `.venv\Scripts\python.exe -m compileall -q app tests`
+- `git diff --check`
+
+### Guardrails
+
+- Followed the Stage 1 decision: Twilio Agent Connect `GPTLiveProvider` direct GPT-Live path; ConversationRelay is not a substitute.
+- Use current official SDK documentation/source. Use fakes for app integration surfaces; do not load secrets or call providers.
+- Keep `app.main` fail-closed and preserve browser WebRTC work as a separate test path.
+- Push the scoped completed task after checks pass; preserve unrelated work.
+
+### Completion record (2026-09-30)
+
+- Installed `twilio-agent-connect[server,gpt-live]>=2.4.0,<3` into the project `.venv`; pip resolved version `2.5.0` and its dependencies on Python 3.14. Added the selected SDK extras to project dependencies.
+- Added two tests using a placeholder API-key value and fake TAC objects only. Confirmed public `GPTLiveProviderConfig` selects `GPTLiveProvider` through `VoiceChannel`, the SDK's Twilio audio format is 8 kHz PCMU, and configured `TACTool` functions dispatch without any provider connection.
+- SDK inspection confirms the provider executes registered `TACTool` wrappers itself. Production tools must remain thin adapters into the existing backend authority; direct business logic in TAC tools is not approved by this check.
+- No Twilio/OpenAI HTTP or WebSocket calls, Twilio server, phone number, real credentials, business prompt/schema, or production wiring were used. Live call behavior remains unverified. No next task is assigned.
+
+---
+
 **Stage:** 3 — Minimal voice loop
-**Status:** Completed locally — OpenAI SDK 3.22.1 runtime surface verified with mocked transports. `app.main` remains unconfigured; live provider and telephony gates remain open.
+**Status:** Completed locally — Twilio Agent Connect 2.5.0 GPT-Live runtime surface verified with fakes. `app.main` remains unconfigured; live provider and telephony gates remain open.
 
 ## Completed task: OpenAI SDK runtime compatibility (mock-only)
 

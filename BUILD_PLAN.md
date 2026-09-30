@@ -1,6 +1,6 @@
 # UK Trades AI Receptionist — Build Plan
 
-**Status:** Stage 1 documented complete; Stage 2 local backend implementation/tests and A9/A10 fixes accepted. Stage 3 has mock-only voice, browser-media, fail-closed SDP endpoint, GPT-Live sideband event bridge, and OpenAI SDK adapter checkpoints. OpenAI SDK 3.22.1 surface compatibility passed with mocked transports; live provider and telephony gates remain open.
+**Status:** Stage 1 documented complete; Stage 2 local backend implementation/tests and A9/A10 fixes accepted. Stage 3 has mock-only voice, browser-media, fail-closed browser SDP endpoint, GPT-Live sideband bridge, and Twilio Agent Connect GPT-Live runtime compatibility checkpoints. Selected SDK 2.5.0 surface passed with fakes; no telephony or provider call is wired.
 **Authority:** `ARCHITECTURE.md` is binding. `HANDOVER.md` contains the business and phase requirements.
 
 ## Five approved build stages
@@ -21,7 +21,7 @@
 
 **Qwen read order:** begin with `CURRENT_TASK.md` for the exact active assignment, then use this `BUILD_PLAN.md` for its place and boundaries in the staged work. Consult `ARCHITECTURE.md` as the binding technical constraint and `HANDOVER.md` for supporting business/project context; those documents do not replace the current task and build plan.
 
-**Next task:** none assigned. The mock-only GPT-Live Responses sideband bridge, injected OpenAI SDK session adapter, and mocked SDK 3.22.1 runtime check are complete and recorded in `CURRENT_TASK.md`. Live provider handshake, approved session configuration/tool schemas, production auth, shared rate limiting, and selected Twilio Agent Connect integration remain separate gates.
+**Next task:** none assigned. The GPT-Live event bridge, browser test path, and Twilio Agent Connect 2.5.0 compatibility check are recorded in `CURRENT_TASK.md`. Remaining Stage 3/4 gates include adapting every registered TAC tool into the backend-owned `BackendTools` boundary, approved receptionist session instructions and tool schemas, disclosure timing, authenticated webhook/server configuration, and mock-to-live call lifecycle verification. Do not wire production or make a live call until those tasks are explicitly scoped and their approval gates are met.
 
 **Automated handoff:** each assigned task must include exact `## Files in scope` and `## Acceptance checks` bullet lists in `CURRENT_TASK.md`. Cline runs `tools\stage-runner\begin-stage.ps1` before editing and `tools\stage-runner\complete-stage.ps1` once after implementation. The latter runs the allow-listed checks, asks Codex CLI for a read-only review, then records task closeout and commits/pushes only if Codex accepts. See `tools/stage-runner/README.md`.
 
@@ -41,7 +41,7 @@ Latest local continuation: Stage 2 local backend implementation and acceptance c
 ### Stage 3 — Build the minimal voice loop
 
 - **Local mock checkpoint accepted:** `app/voice_session.py` normalizes session lifecycle and backend-owned tool delegation through injected interfaces. `app/voice_runtime.py` tracks disclosure playback evidence and verbatim transcript fragments, with deterministic fake-transport tests. It suppresses duplicate actions and stale results after interruptions/close. Acceptance: 134 tests passed, 9 unchanged PostgreSQL integration tests skipped without the isolated container; compile and diff checks passed. No media or provider connection is wired; this does not complete Stage 3.
-- Twilio's 2026-09-10 official GPT-Live tutorial documents a direct `GPTLiveProvider` in Agent Connect 2.4.0+ with `server,gpt-live` extras. Runtime compatibility, credentials, disclosure timing, tool ownership and real-call behavior are still unverified; see `STAGE_1_PROVIDER_RESEARCH.md`.
+- Twilio's 2026-09-10 official GPT-Live tutorial documents a direct `GPTLiveProvider` in Agent Connect 2.4.0+ with `server,gpt-live` extras. SDK 2.5.0 import/config/provider selection and fake `TACTool` dispatch now pass locally; credentials, approved prompt/tool schemas, backend wrapper ownership, disclosure timing and real-call behavior remain unverified. See `STAGE_1_PROVIDER_RESEARCH.md`.
 - Build the smallest GPT-Live voice connection supported by the selected API path.
 - Implement automation disclosure, raw problem capture, callback details, backend safety triage, postcode handling, and address confirmation.
 - Keep all business decisions and third-party calls in the backend.
