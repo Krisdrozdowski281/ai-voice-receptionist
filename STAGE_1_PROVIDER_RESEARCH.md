@@ -189,3 +189,10 @@ Official OpenAI documentation checked for the Stage 3 browser adapter: `https://
 - OpenAI's official function-calling guide requires `additionalProperties: false` on every object and every property in `required` when strict mode is enabled; optional parameters must allow null. Source: https://developers.openai.com/api/docs/guides/function-calling .
 - The structured outputs guide documents the supported JSON Schema subset and confirms unsupported validation metadata is rejected. Source: https://developers.openai.com/api/docs/guides/structured-outputs . The provider translator emits supported schema keywords; backend Pydantic validation remains authoritative for the original contract constraints.
 - Added pure local schema translation for all 14 `TOOL_MODELS` entries. These schemas have not been published to GPT-Live or registered with Twilio Agent Connect. No tool descriptions or receptionist instructions were authored.
+
+## Twilio Agent Connect backend adapter checkpoint — 2026-09-30
+
+- Added mock-tested TAC `TACTool` wrappers for seven currently implemented pilot operations. Each wrapper delegates to `BackendTools.invoke`; no business operation was added in the provider layer. Pricing and booking remain excluded by the pilot gate; address lookup/cleansing remain excluded because their handlers are still unavailable.
+- Raw utterance, caller number, and session ID are accepted only through an injected trusted-context provider. No verified TAC event source is connected to supply that context yet. `create_lead` uses the backend's accumulated caller utterances, not model text.
+- The installed `TACTool.to_realtime_format()` emits the GPT-Live function shape without a `strict` property. Strict schema structure is generated locally, but runtime enforcement through the selected TAC serializer/API remains unverified; backend validation is mandatory regardless.
+- The factory is not wired into `app.main`; no provider tool schemas, description copy, session prompt, or live call were configured. Confirm the SDK event sources and playback evidence before application wiring.

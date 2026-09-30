@@ -38,9 +38,9 @@ Generate provider-facing parameter schemas from the existing 14 clause-7 Pydanti
 
 ---
 
-## Active task: thin Twilio Agent Connect tool adapters into BackendTools
+## Completed task: thin Twilio Agent Connect tool adapters into BackendTools
 
-Create one TAC `TACTool` wrapper per existing clause-7 tool. Each wrapper must bind the server-owned session identity, validate untrusted provider arguments, normalize `hold_slot.ttl_seconds: null` to the backend's existing default, and delegate only through the existing `BackendTools` interface. Use existing names and contract-derived schemas; do not invent business descriptions, implement tool behavior, alter pilot gates, configure prompts, connect providers, or enable production wiring. Where the current `BackendTools` API cannot safely accept one of the 14 operations or server-trusted context, fail closed and document that specific integration gap rather than bypassing it.
+Create TAC `TACTool` wrappers only for already-implemented, pilot-allowed `BackendTools` operations. Each wrapper must bind the server-owned session identity, replace model-supplied raw transcript/session/caller-number values with trusted call context, validate untrusted provider arguments, and delegate only through `BackendTools`. Use existing names and contract-derived schemas; do not invent business descriptions, implement tool behavior, expose pricing/booking or unimplemented address tools, configure prompts, connect providers, or enable production wiring. Document excluded tools and any unresolved source for trusted context rather than bypassing it.
 
 ### Files in scope
 
@@ -65,7 +65,44 @@ Create one TAC `TACTool` wrapper per existing clause-7 tool. Each wrapper must b
 - No Twilio server, credentials, prompt, webhook, phone number, provider calls, or live-call test.
 - Push only this task's scoped files after checks pass; preserve unrelated work.
 
-**Status:** Ready to start after the schema checkpoint is pushed.
+**Status:** Completed locally; strict-schema checkpoint `b1b2d2d` was already pushed.
+
+### Completion record (2026-09-30)
+
+- Added a TAC factory with seven pilot-allowed wrappers. Each uses its matching clause-7 request schema and calls only `BackendTools.invoke`. Pricing, booking, address lookup, and address cleansing are not exposed because they are either pilot-gated or still unavailable in `BackendTools`.
+- Bound call session ID, latest raw caller utterance, and caller phone through an injected server context. `capture_problem` ignores model-provided session/raw text; `create_lead` replaces session ID, raw text (from backend utterances), and phone with server/backend values. A mismatched session fails closed.
+- TAC wrappers contain no tool logic. Business descriptions remain blank pending approved wording. No call server/provider configuration was created.
+- Acceptance: 177 tests passed, 9 PostgreSQL integration tests skipped; compileall and `git diff --check` passed.
+- Integration gap remains: the application has no authenticated TAC call lifecycle or trusted context source wired to this factory. Installed `TACTool.to_realtime_format()` omits a `strict` flag, so strict-mode enforcement by the live provider remains unverified; backend validation remains authoritative. No live or simulated provider session was started.
+
+---
+
+## Active task: verify Twilio call context and disclosure event sources
+
+Inspect the installed Twilio Agent Connect 2.5.0 SDK and official documentation for the exact inbound-call lifecycle fields and events needed to supply the adapter's authenticated session ID, caller number, and verbatim caller transcript, and for an observable disclosure playback event suitable for `VoiceRuntime`'s five-second requirement. Verify whether strict GPT-Live tool-schema mode is supported by the selected realtime serializer/API; add mock-only compatibility tests for confirmed public SDK surfaces and record unsupported or ambiguous sources. Do not wire `app.main`, invent a caller transcript from model text, write receptionist wording, start a server, call providers, or test a live call.
+
+### Files in scope
+
+- `tests/test_twilio_call_context_compat.py`
+- `CURRENT_TASK.md`
+- `BUILD_PLAN.md`
+- `STAGE_1_PROVIDER_RESEARCH.md`
+
+### Acceptance checks
+
+- `.venv\Scripts\python.exe -m unittest discover -s tests -v`
+- `.venv\Scripts\python.exe -m compileall -q app tests`
+- `git diff --check`
+
+### Guardrails
+
+- Use only installed SDK inspection, official sources, and local fakes.
+- Do not treat an LLM-generated transcript as authoritative caller words.
+- Disclosure success requires observed playback evidence, not a queued response.
+- Keep authentication, production wiring, wording, and live calls as separate gates.
+- Push only scoped files after acceptance checks; preserve unrelated work.
+
+**Status:** Ready to start after adapter checkpoint is pushed.
 
 ---
 
