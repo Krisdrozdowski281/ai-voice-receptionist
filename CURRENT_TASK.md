@@ -77,9 +77,9 @@ Create TAC `TACTool` wrappers only for already-implemented, pilot-allowed `Backe
 
 ---
 
-## Active task: verify Twilio call context and disclosure event sources
+## Completed task: verify Twilio call context and disclosure event sources
 
-Inspect the installed Twilio Agent Connect 2.5.0 SDK and official documentation for the exact inbound-call lifecycle fields and events needed to supply the adapter's authenticated session ID, caller number, and verbatim caller transcript, and for an observable disclosure playback event suitable for `VoiceRuntime`'s five-second requirement. Verify whether strict GPT-Live tool-schema mode is supported by the selected realtime serializer/API; add mock-only compatibility tests for confirmed public SDK surfaces and record unsupported or ambiguous sources. Do not wire `app.main`, invent a caller transcript from model text, write receptionist wording, start a server, call providers, or test a live call.
+Inspected the installed Twilio Agent Connect 2.5.0 SDK and official docs. Added mock-only compatibility tests for public context/model types and the provider's current event behavior. Do not wire `app.main`, invent a caller transcript from model text, write receptionist wording, start a server, call providers, or test a live call.
 
 ### Files in scope
 
@@ -103,6 +103,45 @@ Inspect the installed Twilio Agent Connect 2.5.0 SDK and official documentation 
 - Push only scoped files after acceptance checks; preserve unrelated work.
 
 **Status:** Ready to start after adapter checkpoint is pushed.
+
+### Completion record (2026-09-30)
+
+- Confirmed through installed TAC source that its FastAPI TwiML POST and Media Stream WebSocket routes install Twilio signature dependencies from `TACConfig.auth_token`. TwiML form contains `From` and `CallSid`; Media Stream `start.callSid` becomes the provider conversation ID, but the `start` event does not contain `From`.
+- Confirmed `GPTLiveProvider.get_transcript(conversation_id)` reads `ConversationSession.metadata["transcript"]`, accumulated from `session.input_transcript.delta` as role/text. TAC discards event IDs and timings; this does not provide the event provenance needed to claim a verbatim transcript guarantee.
+- Confirmed `welcome_instruction` is sent to GPT-Live as a model instruction after `session.started`. Audio deltas are sent to Twilio as `media`; TAC does not send or process `mark` messages. Twilio documents matching `mark` acknowledgements after queued audio playback. The current TAC event hooks therefore cannot confirm disclosure playback.
+- OpenAI Realtime documentation and TAC serialization did not establish strict function-schema enforcement through this path. Keep backend validation authoritative.
+- Added 3 mock-only compatibility checks. Acceptance: 180 tests passed, 9 PostgreSQL integration tests skipped; compileall and diff check passed. No server, credential, provider request, call, or production wiring was used.
+- Source links: [TAC Agent Connect SDK](https://github.com/twilio/twilio-agent-connect-python), [Twilio Media Streams messages](https://www.twilio.com/docs/voice/media-streams/websocket-messages), [Twilio webhook security](https://www.twilio.com/docs/usage/webhooks/webhooks-security), and [OpenAI Realtime conversations](https://developers.openai.com/api/docs/guides/realtime-conversations).
+
+---
+
+## Active task: add verifiable Twilio playback acknowledgements for disclosure
+
+Implement a mock-only integration adapter that can attach Twilio Media Streams `mark` acknowledgements to assistant audio and feed confirmed playback into the existing `VoiceRuntime` disclosure check. Use SDK seams or a narrow subclass, with tests for matching and stale/cleared marks, call close, and the five-second deadline. Do not treat model instruction delivery or transcript text alone as playback proof. Keep raw caller transcript and trusted `From`/`CallSid` sourcing separate from this task. Do not wire app startup, invent production business identity/wording, configure webhooks, start a server, call providers, or run live calls. If the installed TAC SDK cannot support this without unsafe/private coupling, document the specific blocker and leave the app fail-closed.
+
+### Files in scope
+
+- `app/twilio_disclosure.py`
+- `tests/test_twilio_disclosure.py`
+- `CURRENT_TASK.md`
+- `BUILD_PLAN.md`
+- `STAGE_1_PROVIDER_RESEARCH.md`
+
+### Acceptance checks
+
+- `.venv\Scripts\python.exe -m unittest discover -s tests -v`
+- `.venv\Scripts\python.exe -m compileall -q app tests`
+- `git diff --check`
+
+### Guardrails
+
+- A Twilio `mark` can confirm queued audio completed, but may be returned for audio cleared from the buffer; correlate exact unique mark names and invalidate stale/cleared playback.
+- Only acknowledge the exact disclosure audio after its final frame, within five seconds from authenticated call start.
+- Preserve existing `VoiceRuntime` as policy owner; transport code only supplies media playback evidence.
+- No production callback overrides, prompt wording, secrets, server, or call during this task.
+- Push only scoped files after checks pass; preserve unrelated work.
+
+**Status:** Ready to start after context-source checkpoint is pushed.
 
 ---
 
