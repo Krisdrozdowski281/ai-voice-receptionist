@@ -1,6 +1,6 @@
 # UK Trades AI Receptionist — Build Plan
 
-**Status:** Stage 1 documented complete; Stage 2 local backend implementation/tests and A9/A10 fixes accepted. Stage 3 has mock-only voice, browser-media and fail-closed SDP endpoint checkpoints. Provider/runtime gates remain open.
+**Status:** Stage 1 documented complete; Stage 2 local backend implementation/tests and A9/A10 fixes accepted. Stage 3 has mock-only voice, browser-media, fail-closed SDP endpoint and GPT-Live sideband event bridge checkpoints. SDK/runtime and provider gates remain open.
 **Authority:** `ARCHITECTURE.md` is binding. `HANDOVER.md` contains the business and phase requirements.
 
 ## Five approved build stages
@@ -21,7 +21,7 @@
 
 **Qwen read order:** begin with `CURRENT_TASK.md` for the exact active assignment, then use this `BUILD_PLAN.md` for its place and boundaries in the staged work. Consult `ARCHITECTURE.md` as the binding technical constraint and `HANDOVER.md` for supporting business/project context; those documents do not replace the current task and build plan.
 
-**Next task:** none assigned. The mock-only SDP endpoint checkpoint is recorded at the top of `CURRENT_TASK.md`. Production auth, shared rate limiting, provider session creation and server-side sideband control remain separate integration gates.
+**Next task:** none assigned. The mock-only GPT-Live Responses sideband event bridge is complete locally and recorded in `CURRENT_TASK.md`. SDK/runtime compatibility, session configuration/tool schemas, production auth, shared rate limiting, and live sideband control remain separate gates.
 
 **Automated handoff:** each assigned task must include exact `## Files in scope` and `## Acceptance checks` bullet lists in `CURRENT_TASK.md`. Cline runs `tools\stage-runner\begin-stage.ps1` before editing and `tools\stage-runner\complete-stage.ps1` once after implementation. The latter runs the allow-listed checks, asks Codex CLI for a read-only review, then records task closeout and commits/pushes only if Codex accepts. See `tools/stage-runner/README.md`.
 

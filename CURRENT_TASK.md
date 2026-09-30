@@ -1,7 +1,45 @@
 # Current Task
 
 **Stage:** 3 — Minimal voice loop
-**Status:** Completed locally — backend browser SDP session boundary. Mock-only; live provider sessions remain disabled.
+**Status:** Completed locally — mock GPT-Live Responses sideband event bridge. Provider/session wiring remains disabled.
+
+## Completed task: GPT-Live sideband event bridge (mock-only)
+
+Implement a provider event adapter for GPT-Live Responses delegation. Parse completed tool calls only from the documented nested `response.event` → `response.output_item.done` event, validate the completed item, and route the call through the existing `VoiceSession`/`BackendTools` boundary. Return sanitized tool results to the sideband using the original function `call_id`, then request `response.create`. Map confirmed close and cancellation events to the existing lifecycle. Malformed events, unknown tools, duplicate IDs, and send errors must fail safely. No OpenAI SDK dependency, live network/session, credentials, session configuration, tool schema publication, UI, or production wiring in this task.
+
+### Files in scope
+
+- `app/live_sideband.py`
+- `tests/test_live_sideband.py`
+- `CURRENT_TASK.md`
+- `BUILD_PLAN.md`
+- `STAGE_1_PROVIDER_RESEARCH.md`
+
+### Acceptance checks
+
+- `.venv\Scripts\python.exe -m unittest discover -s tests -v`
+- `.venv\Scripts\python.exe -m compileall -q app tests`
+- `git diff --check`
+
+### Completion record (2026-09-30)
+
+- Implemented `app/live_sideband.py`: validates and batches completed nested function-call items, then routes each through `VoiceSession` and its injected backend tool executor. Duplicate calls are deduplicated; malformed function calls fail closed; unknown tools receive the existing typed invalid-input result.
+- Added the sideband port adapter for `response.item.create`, a single `response.create` after a batch, and session close. Canceled/failed response batches are discarded; session close and transport failure update the provider-neutral lifecycle.
+- Added 8 deterministic fake-based sideband tests. No SDK dependency, provider network call, secret, live session, or application wiring was added.
+- Acceptance: `.venv\Scripts\python.exe -m unittest discover -s tests -q` (157 tests passed, 9 isolated PostgreSQL tests skipped); compileall passed; `git diff --check` passed with existing line-ending notices.
+- Official GPT-Live request/event facts and URLs are recorded in `STAGE_1_PROVIDER_RESEARCH.md`. Sideband event delivery and SDK compatibility remain unverified at runtime.
+- No commit or push was performed. No next task is assigned.
+
+## Previous completed checkpoint: browser SDP endpoint
+
+### Verified provider boundary
+
+- Official docs: session creation returns `session.id` and `transport.sdp`; session starts from HTTP creation and the browser waits for `session.started` before commands.
+- Official docs: server sideband attaches to the existing session; Responses function calls are carried in `response.event`, completed at nested `response.output_item.done`, and results use the original `call_id`, followed by `response.create`.
+- The provider docs state session creation incurs a billed initialization duration. This task uses fakes only and does not authorize or perform a live session.
+- These checks validate only event adaptation and backend routing. They do not constitute an OpenAI SDK/runtime compatibility test or enable session creation.
+
+## Previous completed checkpoint: browser SDP endpoint
 
 ## Current objective
 

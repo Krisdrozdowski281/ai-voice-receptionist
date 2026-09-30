@@ -154,3 +154,13 @@ The LiveKit GPT-Live-specific guide was verified after the original Stage 1 reco
 ## Stage 3 documentation update — 2026-09-29
 
 Twilio's official 2026-09-10 Python tutorial identifies `GPTLiveProvider` as a direct bridge from Programmable Voice Media Streams to GPT-Live-1, using 8 kHz mu-law audio rather than ConversationRelay. It specifies Twilio Agent Connect SDK v2.4.0+ with the `server` and `gpt-live` extras (`twilio-agent-connect[server,gpt-live]`), and documents Responses delegation with backend Python functions. Source: https://www.twilio.com/en-us/blog/developers/tutorials/integrations/tac-gpt-live-voice-ai-agent-python . This resolves the earlier package/path documentation ambiguity for the selected integration. It does not verify the exact resolved version in this workspace, live session/call lifecycle, authenticated webhook setup, interruption under real calls, sideband/tool ownership, timeout or duplicate-event handling, or approval of fixed safety scripts. No package was installed and no provider session was started.
+
+## GPT-Live browser and sideband documentation check — 2026-09-30
+
+Official OpenAI documentation checked for the Stage 3 browser adapter: `https://developers.openai.com/api/docs/guides/voice-webrtc`, `https://developers.openai.com/api/docs/guides/voice-server-controls`, `https://developers.openai.com/api/docs/guides/live-delegation`, and the Python reference `https://developers.openai.com/api/reference/python/resources/live/methods/create`.
+
+- The current GPT-Live WebRTC path creates a session with `POST /v1/live/sessions`, supplying `session` and `transport: {type: "webrtc", sdp: offer}`. The response contains an opaque `session.id` and `transport.sdp`. The HTTP creation starts the session; the browser waits for `session.started` before commands.
+- A backend sideband attaches to the existing session at `wss://api.openai.com/v1/live/sessions/{session_id}/attach`. The sideband is already attached to a running session; it does not repeat session startup.
+- For Responses delegation, completed custom functions are nested in `response.event` as `response.output_item.done`. The backend collects the call items, executes the allowed operations, returns each result using its original `call_id`, and sends one `response.create` after the batch.
+- Official WebRTC guidance reports a billed 15-second initialization duration, credited against subsequent session duration. No API call or session was made in this check.
+- Documentation establishes the API shape only. SDK runtime compatibility, sideband event delivery, authentication integration, full authorization policy, shared rate limiting, and the application's configured tool definitions/prompt remain unverified.
