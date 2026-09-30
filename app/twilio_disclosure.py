@@ -33,4 +33,3 @@ def build_disclosure_then_stream_twiml(disclosure_text: str, websocket_url: str)
     response.say(disclosure_text)
     response.connect().stream(url=websocket_url)
     return str(response)
-
