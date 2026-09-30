@@ -168,5 +168,11 @@ Official OpenAI documentation checked for the Stage 3 browser adapter: `https://
 ## OpenAI Python SDK adapter check — 2026-09-30
 
 - Reviewed the official Python SDK `v3.20.0` source for `AsyncOpenAI.live.create(session=..., transport=...)` and `AsyncOpenAI.live.sideband.connect(session_id=..., graceful_close=True)`. The sideband context yields an async event stream with `response.item.create`, `response.create`, and `session.close` commands. Source: https://github.com/openai/openai-python/tree/v3.20.0/src/openai/resources/live .
-- Added `openai[realtime]>=3.20.0,<4` as a declared project dependency. No package was installed; SDK methods are exercised only through test fakes, so the workspace's installed SDK/runtime compatibility is not established.
+- At the adapter checkpoint, added `openai[realtime]>=3.20.0,<4` as a declared project dependency without installing it; SDK methods were exercised only through test fakes. The later runtime check below supersedes that checkpoint's unverified-runtime status.
 - The adapter performs one session-create attempt and attaches sideband before returning SDP. A sideband attach failure after provider creation can leave a provider session requiring later cleanup; automatic retry/recovery is intentionally absent because the create outcome can be uncertain. No live session was created.
+
+## OpenAI SDK runtime compatibility check — 2026-09-30
+
+- Installed the declared `openai[realtime]>=3.20.0,<4` dependency in the project `.venv`; pip resolved `openai==3.22.1` and installed its realtime WebSocket extra. This changed only the local virtual environment; no lockfile or credential was added.
+- Three tests against the installed SDK use `httpx2.MockTransport` and an in-memory WebSocket fake. They verified the SDK's session-create request/typed response and the sideband context manager, command event serialization, async event decoding, and close behavior. No real HTTP or WebSocket connection was attempted.
+- This validates local SDK method compatibility only. Live service handshake, provider account/configuration, billed initialization, auth/rate-limit wiring, business prompt/tool approval, and Twilio Agent Connect call flow remain unverified. The official SDK references are [session create](https://developers.openai.com/api/reference/python/resources/live/methods/create) and [sideband connect](https://developers.openai.com/api/reference/python/resources/live/subresources/sideband/methods/connect).

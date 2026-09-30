@@ -1,6 +1,6 @@
 # UK Trades AI Receptionist — Build Plan
 
-**Status:** Stage 1 documented complete; Stage 2 local backend implementation/tests and A9/A10 fixes accepted. Stage 3 has mock-only voice, browser-media, fail-closed SDP endpoint, GPT-Live sideband event bridge, and OpenAI SDK adapter checkpoints. SDK/runtime and provider gates remain open.
+**Status:** Stage 1 documented complete; Stage 2 local backend implementation/tests and A9/A10 fixes accepted. Stage 3 has mock-only voice, browser-media, fail-closed SDP endpoint, GPT-Live sideband event bridge, and OpenAI SDK adapter checkpoints. OpenAI SDK 3.22.1 surface compatibility passed with mocked transports; live provider and telephony gates remain open.
 **Authority:** `ARCHITECTURE.md` is binding. `HANDOVER.md` contains the business and phase requirements.
 
 ## Five approved build stages
@@ -21,7 +21,7 @@
 
 **Qwen read order:** begin with `CURRENT_TASK.md` for the exact active assignment, then use this `BUILD_PLAN.md` for its place and boundaries in the staged work. Consult `ARCHITECTURE.md` as the binding technical constraint and `HANDOVER.md` for supporting business/project context; those documents do not replace the current task and build plan.
 
-**Next task:** none assigned. The mock-only GPT-Live Responses sideband bridge and injected OpenAI SDK session adapter are complete and recorded in `CURRENT_TASK.md`. SDK/runtime compatibility, approved session configuration/tool schemas, production auth, shared rate limiting, and live sideband control remain separate gates.
+**Next task:** none assigned. The mock-only GPT-Live Responses sideband bridge, injected OpenAI SDK session adapter, and mocked SDK 3.22.1 runtime check are complete and recorded in `CURRENT_TASK.md`. Live provider handshake, approved session configuration/tool schemas, production auth, shared rate limiting, and selected Twilio Agent Connect integration remain separate gates.
 
 **Automated handoff:** each assigned task must include exact `## Files in scope` and `## Acceptance checks` bullet lists in `CURRENT_TASK.md`. Cline runs `tools\stage-runner\begin-stage.ps1` before editing and `tools\stage-runner\complete-stage.ps1` once after implementation. The latter runs the allow-listed checks, asks Codex CLI for a read-only review, then records task closeout and commits/pushes only if Codex accepts. See `tools/stage-runner/README.md`.
 

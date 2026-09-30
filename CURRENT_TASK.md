@@ -1,9 +1,33 @@
 # Current Task
 
 **Stage:** 3 — Minimal voice loop
-**Status:** Completed locally — mock-tested OpenAI SDK session/sideband adapter. `app.main` remains unconfigured; live provider/runtime gates remain open.
+**Status:** Completed locally — OpenAI SDK 3.22.1 runtime surface verified with mocked transports. `app.main` remains unconfigured; live provider and telephony gates remain open.
 
-## Completed task: OpenAI SDK session provider adapter (mock-only)
+## Completed task: OpenAI SDK runtime compatibility (mock-only)
+
+Verified the declared asynchronous SDK session-creation and sideband interfaces against the installed OpenAI Python SDK using only mocked HTTP/WebSocket transports. No network connection, provider session, credential, app wiring, business prompt, or tool config was used.
+
+### Files in scope
+
+- `tests/test_openai_sdk_runtime.py`
+- `CURRENT_TASK.md`
+- `BUILD_PLAN.md`
+- `STAGE_1_PROVIDER_RESEARCH.md`
+
+### Acceptance checks
+
+- `.venv\Scripts\python.exe -m unittest discover -s tests -v`
+- `.venv\Scripts\python.exe -m compileall -q app tests`
+- `git diff --check`
+
+### Completion record (2026-09-30)
+
+- Installed the already-declared `openai[realtime]>=3.20.0,<4` into the project `.venv`; resolution selected OpenAI Python SDK `3.22.1`.
+- Added three runtime checks using `httpx2.MockTransport` and an in-memory websocket fake. Verified `POST /v1/live/sessions`, typed session/SDP response, sideband context manager yield, `response.item.create`, `response.create`, `session.close`, and decoded `session.closed` event.
+- No real HTTP or WebSocket request was made. Live handshake, provider billing/lifecycle, configured prompt/tools, application wiring, authentication, and the selected Twilio integration remain unverified.
+- No next task is assigned.
+
+## Previous completed task: OpenAI SDK session provider adapter (mock-only)
 
 Implemented the documented asynchronous OpenAI SDK boundary: create one GPT-Live WebRTC session from a browser SDP offer, immediately attach a server sideband, and run the accepted `GPTLiveSidebandEventBridge`. The adapter requires server-supplied GPT-Live Responses session configuration and a `VoiceSession` factory. `app.main` remains unconfigured. Added the official SDK realtime extra as a dependency. Fake SDK objects only; no package install, credentials, live request/session, UI, or deployment.
 
