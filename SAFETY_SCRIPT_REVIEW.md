@@ -1,6 +1,7 @@
 # UK Trades safety-script review packet
 
-**Prepared:** 2026-09-30  
+**Prepared:** 2026-09-30
+
 **Status:** Evidence packet for the project owner; scripts are not approved for real calls.
 
 ## Scope
