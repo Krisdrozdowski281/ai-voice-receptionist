@@ -236,6 +236,42 @@ Bind the existing provider-neutral `VoiceSession` to the per-call TAC dispatch p
 
 **Next task:** prepare a mock-only Stage 3 application assembly design for the existing fail-closed `app.main` shell: identify exact signed TwiML callback, registry creation/retirement, disclosure deadline timing, and transcript-context source seams without wiring routes or opening providers. Keep the server and live-call gate closed until the Architecture's disclosure, trusted context, safety-script review, and interruption acceptance criteria can be met. See BUILD_PLAN.md.
 
+## Completed task: map guarded TAC application assembly seams
+
+Document how the existing TAC provider could be assembled around the fail-closed application shell. Verify signed callback and WebSocket paths in the pinned SDK, establish when call context can be registered/retired, and define evidence required for disclosure and trusted transcript state. Do not add routes, instantiate production credentials, start the server, or connect to providers.
+
+### Files in scope
+
+- `CURRENT_TASK.md`
+- `BUILD_PLAN.md`
+- `STAGE_1_PROVIDER_RESEARCH.md`
+
+### Acceptance checks
+
+- Review the pinned TAC 2.5.0 FastAPI server and provider source.
+- `.venv\Scripts\python.exe -m unittest discover -s tests -v`
+- `.venv\Scripts\python.exe -m compileall -q app tests`
+- `git diff --check`
+
+### Guardrails
+
+- Architecture.md remains binding; `app.main` stays health/browser only until each integration gate is met.
+- Keep Twilio's signature dependencies on both HTTP and WebSocket routes.
+- Keep caller identity from signed TwiML and require matching `start.callSid` before starting GPT-Live.
+- Do not treat accumulated role/text transcript or model tool arguments as exact caller utterance evidence.
+- No routes, credentials, server, provider request, or call.
+
+**Status:** Completed by source review and documentation. See the completion record below.
+
+### Completion record (2026-09-30)
+
+- Pinned TAC `TACFastAPIServer` validates TwiML POST and Media Stream WebSocket signatures before calling `VoiceChannel.handle_incoming_call` and `handle_websocket`. The call registry belongs in the signed inbound path before TwiML is returned; Media Stream start must match that CallSid; active binding cleanup follows WebSocket cleanup, while unused pending bindings expire.
+- To preserve the deterministic disclosure boundary, a future `VoiceChannel` subclass must build `<Say>` then `<Connect><Stream>`, timestamp signed callback receipt, and compare the timestamp at the matching stream start. If the five-second limit is missed, normal GPT-Live flow must stay unavailable. This still needs a real playback/timing acceptance path.
+- TAC stores input transcript deltas as role/text only and does not expose event identity or completed-utterance boundaries through `get_transcript`. It cannot yet safely supply an exact latest caller utterance to `TrustedCallContext`; do not substitute model arguments or assistant transcript. A dedicated, provenance-bearing transcript seam remains a prerequisite for safe capture.
+- No application routes or runtime integration were changed. Acceptance review used TAC 2.5.0 source; 196 tests passed, 9 PostgreSQL tests skipped; compileall and diff check passed.
+
+**Next task:** implement an isolated, dependency-injected TAC app factory and fake-only route tests that keep `app.main` unchanged and fail closed when business wording, backend factory, trusted transcript source, or timing policy is missing. This must not open real provider sockets or start a listening server. Provider-level interruption remains unverified and must be an explicit disabled feature.
+
 ---
 
 ## Completed task: Twilio Agent Connect GPT-Live runtime compatibility (mock-only)
