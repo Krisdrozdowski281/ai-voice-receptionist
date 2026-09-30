@@ -160,6 +160,7 @@ Use the verified `CallSid` correlation to build a mock-only per-call registry/fa
 ### Files in scope
 
 - `app/twilio_call_context.py`
+- `tests/test_twilio_call_events.py`
 - `app/twilio_backend_tools.py`
 - `pyproject.toml`
 - `tests/test_twilio_call_context.py`
@@ -270,7 +271,62 @@ Document how the existing TAC provider could be assembled around the fail-closed
 - TAC stores input transcript deltas as role/text only and does not expose event identity or completed-utterance boundaries through `get_transcript`. It cannot yet safely supply an exact latest caller utterance to `TrustedCallContext`; do not substitute model arguments or assistant transcript. A dedicated, provenance-bearing transcript seam remains a prerequisite for safe capture.
 - No application routes or runtime integration were changed. Acceptance review used TAC 2.5.0 source; 196 tests passed, 9 PostgreSQL tests skipped; compileall and diff check passed.
 
-**Next task:** implement an isolated, dependency-injected TAC app factory and fake-only route tests that keep `app.main` unchanged and fail closed when business wording, backend factory, trusted transcript source, or timing policy is missing. This must not open real provider sockets or start a listening server. Provider-level interruption remains unverified and must be an explicit disabled feature.
+**Next task:** implement an isolated, dependency-injected TAC app factory and fake-only route tests that keep `app.main` unchanged and fail closed when business wording, backend factory, trusted transcript source, interruption mapper, or timing policy is missing. This must not open real provider sockets or start a listening server. Provider-level interruption remains unverified and must be an explicit disabled feature.
+
+## Active task: isolated TAC voice application factory
+
+Build a separate, dependency-injected TAC/FastAPI application factory. Its signed TwiML handler must register one backend/context per CallSid before returning disclosure-first TwiML; the provider must reject stream starts past the configured disclosure deadline. Require explicit runtime instructions, allowed-tool descriptions/schemas, backend factory, trusted transcript callback, Twilio-authenticated TAC config, and deadline policy. Keep `app.main` health/browser routes unchanged. Test route authentication and assembly with local fakes only; never start a listener or connect to Twilio/OpenAI.
+
+### Files in scope
+
+- `app/twilio_app.py`
+- `app/twilio_call_context.py`
+- `tests/test_twilio_call_context.py`
+- `tests/test_twilio_call_events.py`
+- `tests/test_twilio_app.py`
+- `CURRENT_TASK.md`
+- `BUILD_PLAN.md`
+- `STAGE_1_PROVIDER_RESEARCH.md`
+
+### Acceptance checks
+
+- `.venv\Scripts\python.exe -m unittest discover -s tests -v`
+- `.venv\Scripts\python.exe -m compileall -q app tests`
+- `git diff --check`
+
+### Guardrails
+
+- Do not modify `app.main`; the TAC app is returned separately and is not started.
+- Require explicit nonblank disclosure, instruction text, seven pilot tool descriptions, backend/transcript dependencies, and a maximum five-second deadline. Never invent receptionist or safety wording.
+- Preserve TAC HTTP/WebSocket signature dependencies and per-call CallSid matching.
+- Use fake credentials and local TestClient only; no environment secret reads or provider calls.
+- Require an injected interruption event mapper; do not ship a guessed event taxonomy. Exact caller-utterance provenance remains externally injected and gated.
+- Push only scoped files after checks; preserve unrelated work.
+
+**Status:** Completed as a separate, unstarted app factory.
+
+### Completion record (2026-09-30)
+
+- Added `create_tac_voice_application`, returning a separate `TACFastAPIServer`/FastAPI app, provider channel and call registry. `app.main` was not changed. The factory requires explicit API key, backend model, session instructions, disclosure text, exactly the seven pilot-tool descriptions, backend/transcript callbacks, deadline policy, and an interruption-event mapper; it does not read environment secrets or start Uvicorn.
+- The channel registers call-scoped backend/context from TAC's signed TwiML route before returning `<Say>` then `<Connect><Stream>`. HTTP middleware timestamps the TwiML request before signature validation/form parsing; the provider rejects stream start after the configured deadline (maximum five seconds) before allocating TAC call state.
+- Local TestClient tests verify unsigned HTTP and WebSocket requests are rejected, configured routes remain outside `app.main`, callback registration/disclosure order, and a late stream fails closed. A fake mapper test confirms an injected supported interruption event suppresses a stale tool result while backend work remains outstanding.
+- Acceptance: 202 tests passed, 9 PostgreSQL integration tests skipped; compileall and diff checks passed. No real credentials, server listener, provider request, or call was used.
+- The factory does not provide an approved mapper or exact transcript source. Those remain explicit required dependencies; the official event survey did not identify a generic TAC interruption event or completed caller-turn boundary. Factory construction with test dependencies is not evidence of a production-ready call path.
+
+**Next task:** implement a call-scoped caller-transcript journal fed only by GPT-Live input-transcript deltas, preserving provider event IDs and deduplicating repeats. Reject missing IDs and keep assistant transcript out. Document/test that these deltas do not mark utterance completion, so captured text remains advisory until an approved exact-utterance boundary exists. No prompt, server startup, provider call, or live call.
+
+**Status:** Completed with mock-only route and lifecycle tests.
+
+### Completion record (2026-09-30)
+
+- Added `app.twilio_app.create_tac_voice_application`, which assembles a separate TAC FastAPI app and returns its server, channel and call registry. `app.main` remains unchanged and the factory does not call `start()`.
+- Required explicit API/model config, caller transcript and backend factories, nonblank disclosure/instructions, descriptions for exactly the seven pilot tools, and an injected interruption-event mapper. Configured OpenAI function schemas are derived from the clause-7 contracts. The actual callback uses TAC's signed route to create per-call backend context before emitting disclosure-first TwiML.
+- Added HTTP middleware timestamping at request entry. The provider rejects a matching Media Stream whose start is later than the configured deadline (at most five seconds) before allocating provider call state. Local fake-clock tests include backend-factory delay in the deadline.
+- TestClient confirmed unsigned TwiML POST and WebSocket requests are rejected; other fakes cover missing settings, registry binding, TwiML order, unchanged `app.main`, late start, and mapper-driven stale-result suppression.
+- Acceptance: 202 tests passed, 9 PostgreSQL tests skipped; compileall and diff check passed. No external network, real credentials, Uvicorn listener, or provider session was used.
+- Production use remains gated: no approved prompt/tool wording or real exact-transcript provider is present, and there is no currently verified interruption mapper. Tests used explicit test-only dependencies.
+
+**Next task:** build the per-call caller-transcript journal. Capture only GPT-Live input transcript delta text with its stable provider event ID, deduplicate IDs, reject malformed/missing IDs, and never include assistant transcript. Keep the journal advisory because current deltas provide no caller-utterance completion event. No prompt, server startup, provider call, or live call.
 
 ---
 

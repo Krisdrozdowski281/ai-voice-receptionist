@@ -39,10 +39,15 @@ class BackendProbe:
         return {"ok": True, "session": self.session_id}
 
 
-def make_provider(registry: TwilioCallRegistry) -> PerCallGPTLiveProvider:
+def make_provider(
+    registry: TwilioCallRegistry,
+    *,
+    interruption_event_mapper: Any = None,
+) -> PerCallGPTLiveProvider:
     config = PerCallGPTLiveProviderConfig(
         openai_api_key="sk-test-only-no-network",
         call_registry=registry,
+        interruption_event_mapper=interruption_event_mapper,
         default_session_config={
             "model": "gpt-live-1",
             "audio": {"format": TWILIO_AUDIO_FORMAT_FOR_GPT_LIVE},

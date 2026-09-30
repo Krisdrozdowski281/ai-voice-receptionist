@@ -11,6 +11,7 @@ from unittest.mock import patch
 from app.twilio_call_context import TwilioCallRegistry
 from app.voice_session import EventKind, SessionState, VoiceEvent, VoiceSession
 from app.twilio_voice_session import TACSessionPort
+from app.twilio_backend_tools import TrustedCallContext
 from tests.test_twilio_call_context import BackendProbe, make_provider
 
 
@@ -65,6 +66,42 @@ class TwilioCallEventTests(unittest.IsolatedAsyncioTestCase):
             await task
         self.assertEqual(voice_session.state, SessionState.CLOSED)
         self.assertEqual(sent, [])
+
+    async def test_injected_interruption_mapper_suppresses_stale_tool_result(self) -> None:
+        registry = TwilioCallRegistry()
+        backend = BackendProbe("CA-interrupt")
+        registry.register("CA-interrupt", backend, lambda: TrustedCallContext(
+            session_id="CA-interrupt", caller_utterance="caller words"
+        ))
+        registry.mark_started("CA-interrupt")
+        provider = make_provider(
+            registry,
+            interruption_event_mapper=lambda event: event.get("type") == "caller.interruption",
+        )
+        sent: list[dict] = []
+        class Socket:
+            async def send(self, payload: str) -> None:
+                sent.append(json.loads(payload))
+        provider._calls["CA-interrupt"] = SimpleNamespace(model_ws=Socket())
+        entered = asyncio.Event()
+        release = asyncio.Event()
+        original_invoke = registry.invoke
+        async def delayed(*args):
+            entered.set()
+            await release.wait()
+            return await original_invoke(*args)
+        item = {"id": "item-interrupt", "call_id": "call-interrupt", "name": "capture_problem", "arguments": "{}"}
+        with patch.object(registry, "invoke", delayed):
+            task = asyncio.create_task(provider._handle_function_call("CA-interrupt", item))
+            await entered.wait()
+            await provider._dispatch_model_event(
+                "CA-interrupt", SimpleNamespace(metadata={}),
+                {"type": "caller.interruption", "event_id": "interrupt-event"},
+            )
+            release.set()
+            await task
+        self.assertEqual(sent, [])
+        self.assertEqual(len(backend.calls), 1)
 
     async def test_port_send_failure_is_sanitized_and_fails_session(self) -> None:
         class Executor:

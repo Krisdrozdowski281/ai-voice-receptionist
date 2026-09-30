@@ -219,7 +219,13 @@ Official OpenAI documentation checked for the Stage 3 browser adapter: `https://
 
 ## TAC application assembly seam review â€” 2026-09-30
 
-- In TAC 2.5.0 `TACFastAPIServer`, the signed TwiML POST invokes `VoiceChannel.handle_incoming_call`; the signed Media Stream route invokes `handle_websocket`. The provider registers only after `start.callSid` and performs cleanup when that stream ends. An eventual subclass can create the registry binding in the already-authenticated TwiML handler and require exact SID equality at stream start.
-- For disclosure timing, a future custom channel should timestamp the validated TwiML callback and compare elapsed time at matching stream start, which occurs after sequential `<Say>` before `<Connect><Stream>`. A missed deadline must not start ordinary GPT-Live handling. This ordering is not yet live-tested.
+- In TAC 2.5.0 `TACFastAPIServer`, the signed TwiML POST invokes `VoiceChannel.handle_incoming_call`; the signed Media Stream route invokes `handle_websocket`. The separate app factory registers call context inside the signed TwiML handler and the provider requires exact SID equality at stream start.
+- The factory timestamps request entry with HTTP middleware and compares elapsed time at matching stream start, which follows sequential `<Say>` before `<Connect><Stream>`. A missed deadline is rejected before GPT-Live call state is allocated. Only fake-clock tests cover timing; this ordering is not live-tested.
 - TAC's transcript metadata aggregates role/text deltas without source event IDs or completed turn boundaries. It is insufficient as the current trusted exact-utterance provider; assistant text and model-supplied arguments must remain excluded. A provenance-bearing caller transcript adapter is a prerequisite for business capture.
 - No routes, credentials, server, provider request or call were added during this source review.
+
+## Isolated TAC application factory â€” 2026-09-30
+
+- Added a separately returned `TACFastAPIServer` application factory. The `app.main` health/browser shell remains untouched. Factory construction requires explicit caller/backend dependencies, instructions, disclosure and all seven pilot tool descriptions; it creates strict schemas from the existing clause-7 models.
+- Tests use TestClient and fake Twilio credentials to verify TAC's unsigned HTTP and WebSocket routes reject requests. A locally computed Twilio signature verifies the signed route can generate TwiML and that request-entry time includes backend-factory work. No server listener or provider socket is started.
+- The factory requires an interruption event mapper but does not supply one; current official and SDK review did not identify an approved generic event mapping. Caller transcript is also an injected dependency; the factory does not promote TAC's role/text aggregation into verified exact-utterance evidence.

@@ -41,6 +41,7 @@ class _CallBinding:
     tools: dict[str, TACTool]
     started: bool
     expires_at: float
+    created_at: float
     voice_session: VoiceSession | None = None
 
 
@@ -51,11 +52,15 @@ class TwilioCallRegistry:
         self,
         *,
         pending_ttl_seconds: float = 60.0,
+        disclosure_deadline_seconds: float | None = None,
         clock: Callable[[], float] = monotonic,
     ) -> None:
         if pending_ttl_seconds <= 0:
             raise ValueError("pending_ttl_seconds must be positive")
+        if disclosure_deadline_seconds is not None and not 0 < disclosure_deadline_seconds <= 5:
+            raise ValueError("disclosure_deadline_seconds must be between 0 and 5 seconds")
         self.pending_ttl_seconds = pending_ttl_seconds
+        self.disclosure_deadline_seconds = disclosure_deadline_seconds
         self._clock = clock
         self._calls: dict[str, _CallBinding] = {}
 
@@ -64,6 +69,8 @@ class TwilioCallRegistry:
         call_sid: str,
         backend: BackendTools,
         context_provider: ContextProvider,
+        *,
+        created_at: float | None = None,
     ) -> None:
         self._purge_expired()
         if not isinstance(call_sid, str) or not call_sid.strip():
@@ -73,9 +80,14 @@ class TwilioCallRegistry:
         if call_sid in self._calls:
             raise ValueError("CallSid is already registered")
         tools = create_twilio_backend_tools(backend, context_provider)
+        now = self._clock()
+        registration_time = now if created_at is None else created_at
         self._calls[call_sid] = _CallBinding(
-            backend, {tool.name: tool for tool in tools}, False,
-            self._clock() + self.pending_ttl_seconds,
+            backend=backend,
+            tools={tool.name: tool for tool in tools},
+            started=False,
+            expires_at=registration_time + self.pending_ttl_seconds,
+            created_at=registration_time,
         )
 
     def register_from_twiml(
@@ -83,6 +95,8 @@ class TwilioCallRegistry:
         request: TwiMLRequest,
         backend: BackendTools,
         transcript_provider: TranscriptProvider,
+        *,
+        request_received_at: float | None = None,
     ) -> None:
         """Bind identity and phone from the signed TwiML request.
 
@@ -106,7 +120,9 @@ class TwilioCallRegistry:
                 caller_phone=request.from_number,
             )
 
-        self.register(call_sid, backend, context_for_call)
+        self.register(
+            call_sid, backend, context_for_call, created_at=request_received_at
+        )
 
     def has_call(self, call_sid: str) -> bool:
         self._purge_expired()
@@ -114,11 +130,23 @@ class TwilioCallRegistry:
 
     def mark_started(self, call_sid: str) -> None:
         self._purge_expired()
+        self.assert_disclosure_deadline(call_sid)
         binding = self._calls.get(call_sid)
         if binding is None:
             raise ValueError("CallSid has no pending signed inbound context")
         binding.started = True
         binding.expires_at = float("inf")
+
+    def assert_disclosure_deadline(self, call_sid: str) -> None:
+        """Reject a stream start after the configured signed-callback deadline."""
+        self._purge_expired()
+        binding = self._calls.get(call_sid)
+        if binding is None:
+            raise ValueError("CallSid has no pending signed inbound context")
+        deadline = self.disclosure_deadline_seconds
+        if deadline is not None and self._clock() - binding.created_at > deadline:
+            self._calls.pop(call_sid, None)
+            raise ValueError("disclosure deadline exceeded")
 
     def _purge_expired(self) -> None:
         now = self._clock()
@@ -184,6 +212,7 @@ class PerCallGPTLiveProvider(GPTLiveProvider):
         call_sid = start.get("callSid")
         if not isinstance(call_sid, str) or not self.call_registry.has_call(call_sid):
             raise ValueError("Media Stream CallSid has no signed inbound call context")
+        self.call_registry.assert_disclosure_deadline(call_sid)
         conv_id = super()._register_call(start, websocket)
         self.call_registry.mark_started(conv_id)
         return conv_id
@@ -229,6 +258,28 @@ class PerCallGPTLiveProvider(GPTLiveProvider):
         await call.model_ws.send(json.dumps(event))
 
     async def _dispatch_model_event(self, conv_id: str, session: Any, event: dict[str, Any]) -> None:
+        mapper = self.config.interruption_event_mapper
+        voice_session = self.call_registry.get_voice_session(conv_id)
+        if mapper is not None and voice_session is not None:
+            try:
+                interrupted = mapper(event)
+            except Exception:
+                event_id = event.get("event_id")
+                await voice_session.handle(VoiceEvent(
+                    EventKind.FAILED,
+                    event_id=event_id if isinstance(event_id, str) and event_id else f"mapper-failed:{conv_id}",
+                ))
+                interrupted = False
+            if interrupted:
+                event_id = event.get("event_id")
+                if not isinstance(event_id, str) or not event_id:
+                    await voice_session.handle(VoiceEvent(
+                        EventKind.FAILED, event_id=f"interrupt-id-missing:{conv_id}"
+                    ))
+                else:
+                    await voice_session.handle(VoiceEvent(
+                        EventKind.INTERRUPTED, event_id=event_id
+                    ))
         await super()._dispatch_model_event(conv_id, session, event)
         if event.get("type") == "session.closed":
             voice_session = self.call_registry.get_voice_session(conv_id)
@@ -256,6 +307,9 @@ class PerCallGPTLiveProviderConfig(GPTLiveProviderConfig):
     """TAC configuration selecting the call-isolated GPT-Live provider."""
 
     call_registry: TwilioCallRegistry = Field(exclude=True, repr=False)
+    interruption_event_mapper: Callable[[dict[str, Any]], bool] | None = Field(
+        default=None, exclude=True, repr=False
+    )
 
     @model_validator(mode="after")
     def require_call_scoped_tools(self) -> "PerCallGPTLiveProviderConfig":
