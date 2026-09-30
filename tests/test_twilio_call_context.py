@@ -23,6 +23,7 @@ from app.twilio_call_context import (
     PerCallGPTLiveProviderConfig,
     TwilioCallRegistry,
 )
+from app.twilio_backend_tools import TrustedCallContext
 
 
 class BackendProbe:
@@ -84,15 +85,18 @@ class TwilioPerCallContextTests(unittest.IsolatedAsyncioTestCase):
 
         provider = make_provider(registry)
         sent: list[tuple[str, dict[str, Any]]] = []
-
-        async def model_send(call_id: str, event: dict[str, Any]) -> None:
-            sent.append((call_id, event))
-
-        provider._model_send = model_send
+        class Socket:
+            def __init__(self, call_id: str) -> None:
+                self.call_id = call_id
+            async def send(self, payload: str) -> None:
+                sent.append((self.call_id, json.loads(payload)))
+        for call_id in backends:
+            provider._calls[call_id] = SimpleNamespace(model_ws=Socket(call_id))
 
         await asyncio.gather(*(
             provider._handle_function_call(call_id, {
                 "call_id": f"tool-{call_id}",
+                "id": f"item-{call_id}",
                 "name": "capture_problem",
                 "arguments": json.dumps({
                     "raw_text": "untrusted model summary",
@@ -163,6 +167,31 @@ class TwilioPerCallContextTests(unittest.IsolatedAsyncioTestCase):
             {"ok": False, "reason": "unavailable"},
         )
 
+    async def test_completed_call_item_and_delegation_ids_are_deduplicated(self) -> None:
+        registry = TwilioCallRegistry()
+        backend = BackendProbe("CA-dedupe")
+        registry.register("CA-dedupe", backend, lambda: TrustedCallContext(
+            session_id="CA-dedupe", caller_utterance="caller words"
+        ))
+        registry.mark_started("CA-dedupe")
+        provider = make_provider(registry)
+        sent: list[dict[str, Any]] = []
+
+        class Socket:
+            async def send(self, payload: str) -> None:
+                sent.append(json.loads(payload))
+
+        provider._calls["CA-dedupe"] = SimpleNamespace(model_ws=Socket())
+        item = {
+            "id": "item-same", "call_id": "call-same", "name": "capture_problem",
+            "arguments": json.dumps({"raw_text": "caller", "session_id": "forged"}),
+        }
+        await asyncio.gather(*(
+            provider._handle_function_call("CA-dedupe", item) for _ in range(2)
+        ))
+        self.assertEqual(len(backend.calls), 1)
+        self.assertEqual(len([event for event in sent if event["type"] == "response.item.create"]), 1)
+        self.assertEqual(len([event for event in sent if event["type"] == "response.create"]), 1)
     async def test_duplicate_and_mismatched_call_registration_is_rejected(self) -> None:
         registry = TwilioCallRegistry()
         backend = BackendProbe("CA-one")

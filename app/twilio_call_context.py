@@ -28,6 +28,8 @@ from app.twilio_backend_tools import (
     TrustedCallContext,
     create_twilio_backend_tools,
 )
+from app.twilio_voice_session import RegistryToolExecutor, TACSessionPort
+from app.voice_session import EventKind, VoiceEvent, VoiceSession
 
 
 TranscriptProvider = Callable[[str], str | None | Awaitable[str | None]]
@@ -39,6 +41,7 @@ class _CallBinding:
     tools: dict[str, TACTool]
     started: bool
     expires_at: float
+    voice_session: VoiceSession | None = None
 
 
 class TwilioCallRegistry:
@@ -150,6 +153,18 @@ class TwilioCallRegistry:
     def close_call(self, call_sid: str) -> None:
         self._calls.pop(call_sid, None)
 
+    def get_voice_session(self, call_sid: str) -> VoiceSession | None:
+        binding = self._calls.get(call_sid)
+        return binding.voice_session if binding else None
+
+    def set_voice_session(self, call_sid: str, session: VoiceSession) -> None:
+        binding = self._calls.get(call_sid)
+        if binding is None or not binding.started:
+            raise ValueError("CallSid has no active registered context")
+        if binding.voice_session is not None:
+            raise ValueError("CallSid already has a VoiceSession")
+        binding.voice_session = session
+
 
 class PerCallGPTLiveProvider(GPTLiveProvider):
     """Route TAC's internal conv_id-aware dispatcher to an isolated call map."""
@@ -173,6 +188,55 @@ class PerCallGPTLiveProvider(GPTLiveProvider):
         self.call_registry.mark_started(conv_id)
         return conv_id
 
+    async def _handle_function_call(self, conv_id: str, item: dict[str, Any]) -> None:
+        call_id = item.get("call_id")
+        name = item.get("name")
+        item_id = item.get("id")
+        if not isinstance(call_id, str) or not call_id or not isinstance(name, str) or not name:
+            self.logger.error("Received malformed function_call item", conversation_id=conv_id)
+            return
+        if not isinstance(item_id, str) or not item_id:
+            # GPT-Live completed output items carry stable item IDs; without one
+            # the event cannot be safely deduplicated.
+            self.logger.error("Received function_call item without stable item ID", conversation_id=conv_id)
+            return
+        session = self.call_registry.get_voice_session(conv_id)
+        if session is None:
+            session = VoiceSession(
+                RegistryToolExecutor(self.call_registry, conv_id),
+                TACSessionPort(lambda event: self._send_session_command(conv_id, event)),
+            )
+            self.call_registry.set_voice_session(conv_id, session)
+            await session.handle(VoiceEvent(EventKind.STARTED, event_id=f"started:{conv_id}"))
+        try:
+            arguments = json.loads(item.get("arguments") or "{}")
+        except (TypeError, ValueError):
+            arguments = {}
+        if not isinstance(arguments, dict):
+            arguments = {}
+        await session.handle(VoiceEvent(
+            EventKind.TOOL_CALL,
+            event_id=item_id,
+            delegation_id=call_id,
+            tool=name,
+            arguments=arguments,
+        ))
+
+    async def _send_session_command(self, conv_id: str, event: dict[str, Any]) -> None:
+        call = self._calls.get(conv_id)
+        if call is None or call.model_ws is None:
+            raise RuntimeError("GPT-Live connection is unavailable")
+        await call.model_ws.send(json.dumps(event))
+
+    async def _dispatch_model_event(self, conv_id: str, session: Any, event: dict[str, Any]) -> None:
+        await super()._dispatch_model_event(conv_id, session, event)
+        if event.get("type") == "session.closed":
+            voice_session = self.call_registry.get_voice_session(conv_id)
+            if voice_session is not None:
+                event_id = event.get("event_id")
+                if isinstance(event_id, str) and event_id:
+                    await voice_session.handle(VoiceEvent(EventKind.CLOSED, event_id=event_id))
+
     async def _run_tool_call(
         self, conv_id: str, name: str | None, arguments_json: str | None
     ) -> object:
@@ -180,6 +244,9 @@ class PerCallGPTLiveProvider(GPTLiveProvider):
 
     async def _cleanup_call(self, conv_id: str) -> None:
         try:
+            voice_session = self.call_registry.get_voice_session(conv_id)
+            if voice_session is not None and voice_session.state.value not in ("closed", "failed"):
+                await voice_session.handle(VoiceEvent(EventKind.CLOSED, event_id=f"cleanup:{conv_id}"))
             await super()._cleanup_call(conv_id)
         finally:
             self.call_registry.close_call(conv_id)

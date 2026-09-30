@@ -204,6 +204,7 @@ Bind the existing provider-neutral `VoiceSession` to the per-call TAC dispatch p
 
 - `app/twilio_call_context.py`
 - `app/twilio_voice_session.py`
+- `tests/test_twilio_call_context.py`
 - `tests/test_twilio_call_events.py`
 - `CURRENT_TASK.md`
 - `BUILD_PLAN.md`
@@ -223,7 +224,17 @@ Bind the existing provider-neutral `VoiceSession` to the per-call TAC dispatch p
 - No global session state, app startup, credentials, webhook/server, provider request, or live call.
 - Push scoped files after checks; preserve unrelated work.
 
-**Status:** Ready to start after the per-call isolation checkpoint is pushed.
+**Status:** Completed; VoiceSession is now part of mock-only per-call TAC dispatch.
+
+### Completion record (2026-09-30)
+
+- Added a `VoiceSession` and `TACSessionPort` per registered CallSid. TAC's completed `response.output_item.done` function item is accepted only with its stable item ID and call ID; the existing call-scoped registry remains the only route to backend tools and trusted context.
+- Duplicate event/delegation IDs do not repeat backend execution or send duplicate results. `session.closed` and stream cleanup close that call's VoiceSession; in-flight results are suppressed after close. Result-send exceptions fail the local session without exposing socket details.
+- GPT-Live's current guide describes interruption behavior but does not define a generic interruption event for this TAC adapter to map. TAC 2.5.0 forwards completed function items, `session.closed`, and errors; the current bridge deliberately does not infer interruption from an error. `VoiceSession` interruption policy remains covered at its provider-neutral boundary, and provider-level interruption mapping remains a Stage 3 gate.
+- Acceptance: 196 tests passed, 9 PostgreSQL integration tests skipped; compileall passed. Tests use local fakes only. No server, credentials, provider request, or live call was used.
+- Official event references: [GPT-Live session management](https://developers.openai.com/api/docs/guides/live-conversations) and [GPT-Live migration](https://developers.openai.com/api/docs/guides/live-migration).
+
+**Next task:** prepare a mock-only Stage 3 application assembly design for the existing fail-closed `app.main` shell: identify exact signed TwiML callback, registry creation/retirement, disclosure deadline timing, and transcript-context source seams without wiring routes or opening providers. Keep the server and live-call gate closed until the Architecture's disclosure, trusted context, safety-script review, and interruption acceptance criteria can be met. See BUILD_PLAN.md.
 
 ---
 

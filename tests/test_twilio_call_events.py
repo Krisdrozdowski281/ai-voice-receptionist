@@ -1,0 +1,91 @@
+"""Mock-only TAC to VoiceSession lifecycle coverage."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from app.twilio_call_context import TwilioCallRegistry
+from app.voice_session import EventKind, SessionState, VoiceEvent, VoiceSession
+from app.twilio_voice_session import TACSessionPort
+from tests.test_twilio_call_context import BackendProbe, make_provider
+
+
+class TwilioCallEventTests(unittest.IsolatedAsyncioTestCase):
+    async def test_session_closed_event_closes_only_matching_voice_session(self) -> None:
+        registry = TwilioCallRegistry()
+        for call_sid in ("CA-closed", "CA-active"):
+            registry.register(call_sid, BackendProbe(call_sid), lambda: None)
+            registry.mark_started(call_sid)
+        provider = make_provider(registry)
+        closed = VoiceSession(ExecutorStub(), PortStub())
+        active = VoiceSession(ExecutorStub(), PortStub())
+        await closed.handle(VoiceEvent(EventKind.STARTED, "start-closed"))
+        await active.handle(VoiceEvent(EventKind.STARTED, "start-active"))
+        registry.set_voice_session("CA-closed", closed)
+        registry.set_voice_session("CA-active", active)
+        await provider._dispatch_model_event(
+            "CA-closed", SimpleNamespace(metadata={}),
+            {"type": "session.closed", "event_id": "event-closed"},
+        )
+        self.assertEqual(closed.state, SessionState.CLOSED)
+        self.assertEqual(active.state, SessionState.ACTIVE)
+
+    async def test_close_during_backend_work_suppresses_late_result(self) -> None:
+        registry = TwilioCallRegistry()
+        backend = BackendProbe("CA-late")
+        registry.register("CA-late", backend, lambda: None)
+        registry.mark_started("CA-late")
+        provider = make_provider(registry)
+        sent: list[dict] = []
+        class Socket:
+            async def send(self, payload: str) -> None:
+                sent.append(json.loads(payload))
+        provider._calls["CA-late"] = SimpleNamespace(model_ws=Socket())
+        entered = asyncio.Event()
+        release = asyncio.Event()
+        original_invoke = registry.invoke
+
+        async def delayed(*args):
+            entered.set()
+            await release.wait()
+            return await original_invoke(*args)
+
+        item = {"id": "item-late", "call_id": "call-late", "name": "capture_problem", "arguments": "{}"}
+        with patch.object(registry, "invoke", delayed):
+            task = asyncio.create_task(provider._handle_function_call("CA-late", item))
+            await entered.wait()
+            voice_session = registry.get_voice_session("CA-late")
+            assert voice_session is not None
+            await voice_session.handle(VoiceEvent(EventKind.CLOSED, "closed-late"))
+            release.set()
+            await task
+        self.assertEqual(voice_session.state, SessionState.CLOSED)
+        self.assertEqual(sent, [])
+
+    async def test_port_send_failure_is_sanitized_and_fails_session(self) -> None:
+        class Executor:
+            async def invoke(self, tool: str, arguments: dict) -> dict:
+                return {"ok": True}
+        async def broken_send(event: dict) -> None:
+            raise OSError("secret socket detail")
+        session = VoiceSession(Executor(), TACSessionPort(broken_send))
+        await session.handle(VoiceEvent(EventKind.STARTED, "start"))
+        await session.handle(VoiceEvent(EventKind.TOOL_CALL, "item", "call", "validate_postcode", {"postcode_raw": "SW1A 1AA"}))
+        self.assertEqual(session.state, SessionState.FAILED)
+        self.assertNotIn("secret socket detail", repr(session.state))
+
+
+class ExecutorStub:
+    async def invoke(self, tool: str, arguments: dict) -> dict:
+        return {"ok": True}
+
+
+class PortStub:
+    async def send_tool_result(self, delegation_id: str, result: dict) -> None:
+        pass
+    async def request_close(self) -> None:
+        pass
