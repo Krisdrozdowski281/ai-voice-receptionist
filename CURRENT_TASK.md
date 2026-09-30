@@ -1,6 +1,46 @@
 # Current Task
 
 **Stage:** 3 — Minimal voice loop
+**Status:** Completed locally — backend browser SDP session boundary. Mock-only; live provider sessions remain disabled.
+
+## Current objective
+
+Add a fail-closed `POST /browser/session` endpoint matching the browser adapter's `{session, transport}` response shape. Require injected authentication and explicit authorization, apply per-principal throttling, bound SDP input, and sanitize negotiation errors. Default application configuration must deny session creation. Use only a fake provider in tests. Do not add credentials, live OpenAI calls, a UI, public deployment, a real auth provider, a distributed limiter, or sideband/provider integration in this task.
+
+## Files in scope
+
+- `app/browser_sessions.py`
+- `app/main.py`
+- `tests/test_browser_sessions.py`
+- `tests/test_app.py`
+- `CURRENT_TASK.md`
+- `BUILD_PLAN.md`
+
+## Acceptance checks
+
+- `.venv\Scripts\python.exe -m unittest discover -s tests -v`
+- `.venv\Scripts\python.exe -m compileall -q app tests`
+- `git diff --check`
+
+## Stage 3 session-endpoint guardrails
+
+- No active provider or authentication adapter is configured by default; default requests must fail closed.
+- The local fixed-window limiter is for tests/single-process development only. Production requires a shared atomic limiter and a real identity/authorization adapter.
+- A mock SDP response proves only request validation, authorization/throttling boundaries, response shape, and sanitized errors. It does not prove provider compatibility, server-side sideband tool control, or live readiness.
+
+## Session endpoint checkpoint (2026-09-30)
+
+- Added `POST /browser/session` with an injectable authenticator, explicit permission check, per-principal rate limiter and provider boundary. The global app has no configured service and returns 401 by default.
+- Added strict request shape, a 128 KiB UTF-8 SDP bound, response shape compatible with `BrowserAudio`, and sanitized provider failures.
+- Used fake authentication/provider implementations only. `FixedWindowLimiter` is a development/test helper, not multi-worker production control.
+- Acceptance: `.venv\Scripts\python.exe -m unittest discover -s tests -v` (149 passed, 9 PostgreSQL integration tests skipped); `.venv\Scripts\python.exe -m compileall -q app tests` passed; `git diff --check` passed with existing line-ending notices.
+- Production authentication, shared rate limiting, provider session creation and server-side sideband tool control remain unimplemented. Do not treat this checkpoint as live readiness.
+- No commit, push, live provider call, credential use, or migration was performed.
+- No next task is assigned.
+
+# Historical task and acceptance records
+
+**Stage:** 3 — Minimal voice loop
 **Status:** Mock-only voice-loop and browser-media checkpoints. Stage 3 remains open; live GPT-Live and telephony integration are not verified.
 **Code status:** All 14 clause-7 contracts are preserved. Address confirmation, bounded backend handlers, injected Redis/PostgreSQL adapters, and SMS outbox/reconciliation are implemented. No live provider or production database is configured.
 

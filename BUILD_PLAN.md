@@ -1,6 +1,6 @@
 # UK Trades AI Receptionist — Build Plan
 
-**Status:** Stage 1 documented complete; Stage 2 local backend implementation/tests and A9/A10 fixes accepted (117 tests passed including nine isolated PostgreSQL integration checks). Stage 3 is in progress with a mock-only session boundary; provider/runtime gates remain open.
+**Status:** Stage 1 documented complete; Stage 2 local backend implementation/tests and A9/A10 fixes accepted. Stage 3 has mock-only voice, browser-media and fail-closed SDP endpoint checkpoints. Provider/runtime gates remain open.
 **Authority:** `ARCHITECTURE.md` is binding. `HANDOVER.md` contains the business and phase requirements.
 
 ## Five approved build stages
@@ -21,7 +21,7 @@
 
 **Qwen read order:** begin with `CURRENT_TASK.md` for the exact active assignment, then use this `BUILD_PLAN.md` for its place and boundaries in the staged work. Consult `ARCHITECTURE.md` as the binding technical constraint and `HANDOVER.md` for supporting business/project context; those documents do not replace the current task and build plan.
 
-**Next Qwen task:** none is assigned yet. Codex will define and record the next bounded task in `CURRENT_TASK.md`; Qwen must stop after the active task and not choose work independently.
+**Next task:** none assigned. The mock-only SDP endpoint checkpoint is recorded at the top of `CURRENT_TASK.md`. Production auth, shared rate limiting, provider session creation and server-side sideband control remain separate integration gates.
 
 **Automated handoff:** each assigned task must include exact `## Files in scope` and `## Acceptance checks` bullet lists in `CURRENT_TASK.md`. Cline runs `tools\stage-runner\begin-stage.ps1` before editing and `tools\stage-runner\complete-stage.ps1` once after implementation. The latter runs the allow-listed checks, asks Codex CLI for a read-only review, then records task closeout and commits/pushes only if Codex accepts. See `tools/stage-runner/README.md`.
 

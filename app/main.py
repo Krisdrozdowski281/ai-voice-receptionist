@@ -15,8 +15,15 @@ here.
 
 from __future__ import annotations
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
+
+from app.browser_sessions import (
+    BrowserSessionRequest,
+    BrowserSessionResponse,
+    BrowserSessionService,
+    unavailable_authenticator,
+)
 
 APP_TITLE = "uk-trades-ai-receptionist"
 APP_VERSION = "0.1.0"
@@ -28,9 +35,25 @@ app = FastAPI(
     redoc_url=None,
     openapi_url=None,
 )
+app.state.browser_session_service = None
 
 
 @app.get("/health")
 def health() -> JSONResponse:
     """Static health probe. No external dependencies are contacted."""
     return JSONResponse(status_code=200, content={"status": "ok"})
+
+
+@app.post("/browser/session", response_model=BrowserSessionResponse)
+async def create_browser_session(
+    payload: BrowserSessionRequest, request: Request
+) -> BrowserSessionResponse:
+    """Authenticated SDP exchange; unavailable until real adapters are wired."""
+    if len(payload.sdp.encode("utf-8")) > 128 * 1024:
+        raise HTTPException(status_code=413, detail="SDP offer too large")
+    service: BrowserSessionService | None = request.app.state.browser_session_service
+    if service is None:
+        # Fail closed. No placeholder auth, limiter, provider, or API key exists.
+        await unavailable_authenticator(request)
+        raise HTTPException(status_code=503, detail="Browser sessions unavailable")
+    return await service.create(request, payload.sdp)

@@ -16,13 +16,17 @@ class HealthEndpointTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"status": "ok"})
 
-    def test_health_is_the_only_exposed_route(self) -> None:
+    def test_only_health_and_browser_session_routes_are_exposed(self) -> None:
         paths = {
             route.path
             for route in app.routes
             if getattr(route, "methods", None)
         }
-        self.assertEqual(paths, {"/health"})
+        self.assertEqual(paths, {"/health", "/browser/session"})
+
+    def test_browser_session_fails_closed_without_integrations(self) -> None:
+        response = self.client.post("/browser/session", json={"sdp": "offer"})
+        self.assertEqual(response.status_code, 401)
 
 
 if __name__ == "__main__":
