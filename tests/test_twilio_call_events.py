@@ -12,10 +12,59 @@ from app.twilio_call_context import TwilioCallRegistry
 from app.voice_session import EventKind, SessionState, VoiceEvent, VoiceSession
 from app.twilio_voice_session import TACSessionPort
 from app.twilio_backend_tools import TrustedCallContext
+from app.twilio_voice_session import CallerTranscriptJournal
 from tests.test_twilio_call_context import BackendProbe, make_provider
 
 
 class TwilioCallEventTests(unittest.IsolatedAsyncioTestCase):
+    async def test_provider_journal_keeps_only_deduplicated_caller_deltas(self) -> None:
+        registry = TwilioCallRegistry()
+        for call_sid in ("CA-transcript", "CA-bad-transcript"):
+            registry.register(call_sid, BackendProbe(call_sid), lambda: None)
+            registry.mark_started(call_sid)
+        provider = make_provider(registry)
+        session = SimpleNamespace(metadata={})
+        caller_event = {
+            "type": "session.input_transcript.delta",
+            "event_id": "input-1",
+            "delta": "Caller said gas ",
+            "start_ms": 100,
+            "end_ms": 250,
+        }
+        await provider._dispatch_model_event("CA-transcript", session, caller_event)
+        await provider._dispatch_model_event("CA-transcript", session, caller_event | {"delta": "duplicate"})
+        await provider._dispatch_model_event("CA-transcript", session, {
+            "type": "session.output_transcript.delta", "event_id": "assistant-1",
+            "delta": "Assistant text", "start_ms": 250, "end_ms": 400,
+        })
+        snapshot = registry.caller_transcript_snapshot("CA-transcript")
+        assert snapshot is not None
+        self.assertTrue(snapshot.valid)
+        self.assertEqual(snapshot.text, "Caller said gas ")
+        self.assertEqual([fragment.event_id for fragment in snapshot.fragments], ["input-1"])
+        self.assertEqual((snapshot.fragments[0].start_ms, snapshot.fragments[0].end_ms), (100, 250))
+        self.assertFalse(snapshot.utterance_complete)
+
+        await provider._dispatch_model_event("CA-bad-transcript", session, {
+            "type": "session.input_transcript.delta", "delta": "missing source id",
+            "start_ms": 1, "end_ms": 2,
+        })
+        malformed = registry.caller_transcript_snapshot("CA-bad-transcript")
+        assert malformed is not None
+        self.assertFalse(malformed.valid)
+        self.assertEqual(malformed.invalid_reason, "malformed_input_transcript_event")
+
+    def test_transcript_journal_bounds_memory_and_stays_invalid_after_overflow(self) -> None:
+        journal = CallerTranscriptJournal(max_utf8_bytes=3)
+        event = {
+            "type": "session.input_transcript.delta", "event_id": "event-1",
+            "delta": "four", "start_ms": 0, "end_ms": 1,
+        }
+        self.assertFalse(journal.append_event(event))
+        self.assertFalse(journal.snapshot().valid)
+        self.assertFalse(journal.append_event(event | {"event_id": "event-2", "delta": "x"}))
+        self.assertEqual(journal.snapshot().fragments, ())
+
     async def test_session_closed_event_closes_only_matching_voice_session(self) -> None:
         registry = TwilioCallRegistry()
         for call_sid in ("CA-closed", "CA-active"):

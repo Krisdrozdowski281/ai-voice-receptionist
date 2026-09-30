@@ -229,3 +229,8 @@ Official OpenAI documentation checked for the Stage 3 browser adapter: `https://
 - Added a separately returned `TACFastAPIServer` application factory. The `app.main` health/browser shell remains untouched. Factory construction requires explicit caller/backend dependencies, instructions, disclosure and all seven pilot tool descriptions; it creates strict schemas from the existing clause-7 models.
 - Tests use TestClient and fake Twilio credentials to verify TAC's unsigned HTTP and WebSocket routes reject requests. A locally computed Twilio signature verifies the signed route can generate TwiML and that request-entry time includes backend-factory work. No server listener or provider socket is started.
 - The factory requires an interruption event mapper but does not supply one; current official and SDK review did not identify an approved generic event mapping. Caller transcript is also an injected dependency; the factory does not promote TAC's role/text aggregation into verified exact-utterance evidence.
+
+## Per-call caller transcript journal â€” 2026-09-30
+
+- Added a per-CallSid journal before TAC's transcript accumulator. It accepts only `session.input_transcript.delta`, retaining event ID, exact delta and `start_ms`/`end_ms`; event IDs deduplicate repeats and bounded storage invalidates on overflow or malformed source events.
+- The journal does not accept assistant deltas and is not used as `TrustedCallContext`. OpenAI documents approximate interval timestamps, uneven fragment delivery, and no event marking a completed conversational turn. It therefore does not yet identify an exact standalone problem utterance. Source: https://developers.openai.com/api/docs/guides/live-conversations .

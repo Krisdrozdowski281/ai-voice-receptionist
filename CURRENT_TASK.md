@@ -328,6 +328,44 @@ Build a separate, dependency-injected TAC/FastAPI application factory. Its signe
 
 **Next task:** build the per-call caller-transcript journal. Capture only GPT-Live input transcript delta text with its stable provider event ID, deduplicate IDs, reject malformed/missing IDs, and never include assistant transcript. Keep the journal advisory because current deltas provide no caller-utterance completion event. No prompt, server startup, provider call, or live call.
 
+## Completed task: per-call GPT-Live caller transcript journal
+
+Capture only `session.input_transcript.delta` fragments in the matching call binding. Preserve stable event IDs and provider timeline intervals, deduplicate repeated events, bound memory, and mark the journal unusable after malformed events or overflow. Exclude assistant transcript and keep the result advisory because GPT-Live emits no completed-utterance event.
+
+### Files in scope
+
+- `app/twilio_voice_session.py`
+- `app/twilio_call_context.py`
+- `tests/test_twilio_call_events.py`
+- `CURRENT_TASK.md`
+- `BUILD_PLAN.md`
+- `STAGE_1_PROVIDER_RESEARCH.md`
+
+### Acceptance checks
+
+- `.venv\Scripts\python.exe -m unittest discover -s tests -v`
+- `.venv\Scripts\python.exe -m compileall -q app tests`
+- `git diff --check`
+
+### Guardrails
+
+- Record only provider input-transcript events with valid event IDs and timeline intervals.
+- Never include assistant transcript or model arguments in caller evidence.
+- Missing IDs, malformed intervals, or journal limits invalidate the snapshot; never claim a complete caller utterance.
+- No prompt, server startup, provider call, or live call.
+- Push only scoped files after checks; preserve unrelated work.
+
+**Status:** Completed locally; fake-only.
+
+### Completion record (2026-09-30)
+
+- Added a bounded `CallerTranscriptJournal` per CallSid and feed it from the provider's input-transcript event seam before TAC's role/text accumulator. Each accepted fragment retains event ID, exact delta text, and `start_ms`/`end_ms`.
+- Duplicate event IDs are ignored. Missing/invalid IDs, text or intervals permanently invalidate that call's snapshot. Storage is bounded to 256 KiB and 8,192 events; overflow invalidates the journal. Assistant transcript events are not accepted. Closing the call removes its journal with the registry binding.
+- The snapshot explicitly reports `utterance_complete=False`; no consumer uses its concatenated text as `TrustedCallContext`. OpenAI documents that transcript delta delivery can be uneven and deltas have no completed-turn event. Source: [GPT-Live session management](https://developers.openai.com/api/docs/guides/live-conversations).
+- Acceptance: 204 tests passed, 9 PostgreSQL tests skipped; compileall and diff check passed. No external API, server listener, or live call was used.
+
+**Next task:** review whether `session.delegation.created.offset_ms` can safely associate caller transcript spans with a tool delegation. Use only official event documentation and local fixtures; reject any transcript fragment that straddles or follows the offset. If the source does not establish a safe association, record the gap and keep journal content advisory. No provider calls or live calls.
+
 ---
 
 ## Completed task: Twilio Agent Connect GPT-Live runtime compatibility (mock-only)

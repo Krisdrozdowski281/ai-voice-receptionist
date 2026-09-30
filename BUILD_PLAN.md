@@ -21,7 +21,7 @@
 
 **Qwen read order:** begin with `CURRENT_TASK.md` for the exact active assignment, then use this `BUILD_PLAN.md` for its place and boundaries in the staged work. Consult `ARCHITECTURE.md` as the binding technical constraint and `HANDOVER.md` for supporting business/project context; those documents do not replace the current task and build plan.
 
-**Next task (active):** add a per-call GPT-Live caller-transcript journal that stores only input-transcript deltas with stable provider event IDs, deduplicates repeated events, rejects malformed/missing IDs, and excludes assistant transcript. Deltas lack an utterance-completion event, so journal content remains advisory and cannot yet stand in for a verified raw utterance. No prompt, server start, provider call, or live call. See `CURRENT_TASK.md` for exact scope and checks.
+**Next task (active):** review whether GPT-Live's `session.delegation.created.offset_ms` can safely associate caller transcript spans with a backend tool delegation. Use official event documentation and local fixtures only; refuse fragments that straddle or follow the offset. If this does not establish a safe utterance association, document the gap and keep the per-call journal advisory. No provider call or live call. See `CURRENT_TASK.md` for exact scope and checks.
 
 **Automated handoff:** each assigned task must include exact `## Files in scope` and `## Acceptance checks` bullet lists in `CURRENT_TASK.md`. Cline runs `tools\stage-runner\begin-stage.ps1` before editing and `tools\stage-runner\complete-stage.ps1` once after implementation. The latter runs the allow-listed checks, asks Codex CLI for a read-only review, then records task closeout and commits/pushes only if Codex accepts. See `tools/stage-runner/README.md`.
 

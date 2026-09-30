@@ -10,7 +10,7 @@ from __future__ import annotations
 import inspect
 import json
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from time import monotonic
 from typing import Any
 
@@ -28,7 +28,12 @@ from app.twilio_backend_tools import (
     TrustedCallContext,
     create_twilio_backend_tools,
 )
-from app.twilio_voice_session import RegistryToolExecutor, TACSessionPort
+from app.twilio_voice_session import (
+    CallerTranscriptJournal,
+    CallerTranscriptSnapshot,
+    RegistryToolExecutor,
+    TACSessionPort,
+)
 from app.voice_session import EventKind, VoiceEvent, VoiceSession
 
 
@@ -43,6 +48,7 @@ class _CallBinding:
     expires_at: float
     created_at: float
     voice_session: VoiceSession | None = None
+    transcript_journal: CallerTranscriptJournal = field(default_factory=CallerTranscriptJournal)
 
 
 class TwilioCallRegistry:
@@ -193,6 +199,16 @@ class TwilioCallRegistry:
             raise ValueError("CallSid already has a VoiceSession")
         binding.voice_session = session
 
+    def record_input_transcript_event(self, call_sid: str, event: dict[str, Any]) -> bool:
+        binding = self._calls.get(call_sid)
+        if binding is None or not binding.started:
+            return False
+        return binding.transcript_journal.append_event(event)
+
+    def caller_transcript_snapshot(self, call_sid: str) -> CallerTranscriptSnapshot | None:
+        binding = self._calls.get(call_sid)
+        return binding.transcript_journal.snapshot() if binding else None
+
 
 class PerCallGPTLiveProvider(GPTLiveProvider):
     """Route TAC's internal conv_id-aware dispatcher to an isolated call map."""
@@ -258,6 +274,8 @@ class PerCallGPTLiveProvider(GPTLiveProvider):
         await call.model_ws.send(json.dumps(event))
 
     async def _dispatch_model_event(self, conv_id: str, session: Any, event: dict[str, Any]) -> None:
+        if event.get("type") == "session.input_transcript.delta":
+            self.call_registry.record_input_transcript_event(conv_id, event)
         mapper = self.config.interruption_event_mapper
         voice_session = self.call_registry.get_voice_session(conv_id)
         if mapper is not None and voice_session is not None:
