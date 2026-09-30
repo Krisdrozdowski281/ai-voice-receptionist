@@ -115,9 +115,9 @@ Inspected the installed Twilio Agent Connect 2.5.0 SDK and official docs. Added 
 
 ---
 
-## Active task: add verifiable Twilio playback acknowledgements for disclosure
+## Completed task: deterministic TwiML disclosure preamble for GPT-Live calls
 
-Implement a mock-only integration adapter that can attach Twilio Media Streams `mark` acknowledgements to assistant audio and feed confirmed playback into the existing `VoiceRuntime` disclosure check. Use SDK seams or a narrow subclass, with tests for matching and stale/cleared marks, call close, and the five-second deadline. Do not treat model instruction delivery or transcript text alone as playback proof. Keep raw caller transcript and trusted `From`/`CallSid` sourcing separate from this task. Do not wire app startup, invent production business identity/wording, configure webhooks, start a server, call providers, or run live calls. If the installed TAC SDK cannot support this without unsafe/private coupling, document the specific blocker and leave the app fail-closed.
+Twilio documents `<Say>` as executing in TwiML order before `<Connect><Stream>`. Build a pure helper that produces this sequence with externally supplied disclosure text and the selected TAC WebSocket URL, so stream startup occurs only after the configured disclosure verb has run. Add tests for ordering, escaping, and invalid input. Do not hard-code a business identity or wording, wire app startup, configure webhooks, start a server, call providers, or run live calls. Record that the production path still needs to measure from the signed TwiML request time to stream start and fail closed if the five-second limit is exceeded.
 
 ### Files in scope
 
@@ -135,13 +135,52 @@ Implement a mock-only integration adapter that can attach Twilio Media Streams `
 
 ### Guardrails
 
-- A Twilio `mark` can confirm queued audio completed, but may be returned for audio cleared from the buffer; correlate exact unique mark names and invalidate stale/cleared playback.
-- Only acknowledge the exact disclosure audio after its final frame, within five seconds from authenticated call start.
-- Preserve existing `VoiceRuntime` as policy owner; transport code only supplies media playback evidence.
-- No production callback overrides, prompt wording, secrets, server, or call during this task.
+- Use sequential `<Say>` then `<Connect><Stream>`; placing `<Say>` after `<Connect>` would run only after the stream closes.
+- Accept disclosure text only as an explicit runtime argument; do not author live business wording.
+- The helper does not prove elapsed time. The future signed-call integration must measure the exact five-second deadline and block normal flow if missed.
+- No production callback overrides, secrets, server, or call during this task.
 - Push only scoped files after checks pass; preserve unrelated work.
 
-**Status:** Ready to start after context-source checkpoint is pushed.
+**Status:** Completed locally after checking official Twilio/OpenAI docs.
+
+### Completion record (2026-09-30)
+
+- Added `build_disclosure_then_stream_twiml`, which accepts explicit disclosure text and an absolute `wss` URL, then generates `<Say>` followed by `<Connect><Stream>`. It rejects blank text, insecure/ambiguous URLs, credentials, query strings, and fragments; Twilio requires custom stream parameters rather than a query string.
+- OpenAI documents that GPT-Live has no output-audio-done event, and primary WebSocket output-audio deltas do not provide timing fields. Transcript deltas have times but lack a completed-turn event. Thus a Twilio `mark` cannot be safely correlated to the exact last frame of model-spoken disclosure through the current TAC output loop. A pre-stream `<Say>` gives deterministic ordering instead.
+- This helper does not prove the five-second duration. A future signed inbound-call integration must measure from webhook receipt to stream start, and only confirm the disclosure if it completed before the deadline.
+- Acceptance: 182 tests passed, 9 PostgreSQL integration tests skipped; compileall and diff check passed. No provider request, server, business wording, or live call was used.
+- Sources: Twilio [Say](https://www.twilio.com/docs/voice/twiml/say) and [Stream](https://www.twilio.com/docs/voice/twiml/stream) references; OpenAI [GPT-Live migration](https://developers.openai.com/api/docs/guides/live-migration) and [session management](https://developers.openai.com/api/docs/guides/live-conversations).
+
+---
+
+## Active task: isolate TAC backend tools and trusted context per call
+
+Use the verified `CallSid` correlation to build a mock-only per-call registry/factory for `BackendTools`, `TrustedCallContext`, and TAC tools. Verify how the selected provider dispatch can select the correct per-call tools by `conv_id`; test two concurrent calls with different session IDs, transcripts and phone numbers to prove no cross-call state or data leakage, and confirm registry cleanup on close. If TAC's global `TACTool` registry requires a narrow provider subclass/private seam, isolate and test that seam explicitly; do not mount the server or wire `app.main`.
+
+### Files in scope
+
+- `app/twilio_call_context.py`
+- `tests/test_twilio_call_context.py`
+- `CURRENT_TASK.md`
+- `BUILD_PLAN.md`
+- `STAGE_1_PROVIDER_RESEARCH.md`
+
+### Acceptance checks
+
+- `.venv\Scripts\python.exe -m unittest discover -s tests -v`
+- `.venv\Scripts\python.exe -m compileall -q app tests`
+- `git diff --check`
+
+### Guardrails
+
+- Key call state by the signed TwiML `CallSid` and require Media Stream `start.callSid` to match it.
+- Bind each backend, tool list and trusted context to one call. Never use a process-global current-call variable.
+- Use only server-sourced phone number and transcript context; model args remain untrusted.
+- Retire state on stream close and fail closed for unknown or mismatched call IDs.
+- No app startup, production webhook, credentials, prompt wording, server, provider calls, or live calls.
+- Push scoped files after checks; preserve unrelated work.
+
+**Status:** Ready to start after TwiML preamble checkpoint is pushed.
 
 ---
 
