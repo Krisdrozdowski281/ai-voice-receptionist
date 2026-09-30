@@ -234,3 +234,9 @@ Official OpenAI documentation checked for the Stage 3 browser adapter: `https://
 
 - Added a per-CallSid journal before TAC's transcript accumulator. It accepts only `session.input_transcript.delta`, retaining event ID, exact delta and `start_ms`/`end_ms`; event IDs deduplicate repeats and bounded storage invalidates on overflow or malformed source events.
 - The journal does not accept assistant deltas and is not used as `TrustedCallContext`. OpenAI documents approximate interval timestamps, uneven fragment delivery, and no event marking a completed conversational turn. It therefore does not yet identify an exact standalone problem utterance. Source: https://developers.openai.com/api/docs/guides/live-conversations .
+
+## Delegation-offset association review â€” 2026-09-30
+
+- OpenAI documents `session.delegation.created.offset_ms` alongside transcript `start_ms`/`end_ms`, but the delegation event carries metadata rather than the caller task text. Filtering fragments by `end_ms <= offset_ms` can exclude later/straddling text; it cannot identify one user utterance, exclude all prior turns, or prove delivery is complete because fragments can arrive unevenly and there is no completed-turn/watermark event.
+- The example offset is documented under client delegation; the selected TAC app config uses Responses delegation. No reviewed source guarantees this event shape as an utterance boundary for the current path. Keep transcript journal advisory and disconnected from `TrustedCallContext`.
+- Sources: https://developers.openai.com/api/docs/guides/live-delegation and https://developers.openai.com/api/docs/guides/live-conversations .

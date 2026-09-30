@@ -366,6 +366,43 @@ Capture only `session.input_transcript.delta` fragments in the matching call bin
 
 **Next task:** review whether `session.delegation.created.offset_ms` can safely associate caller transcript spans with a tool delegation. Use only official event documentation and local fixtures; reject any transcript fragment that straddles or follows the offset. If the source does not establish a safe association, record the gap and keep journal content advisory. No provider calls or live calls.
 
+## Completed review: GPT-Live delegation offsets and caller transcript
+
+Assess whether the documented `session.delegation.created.offset_ms` provides a safe caller-utterance boundary for backend tools. Compare official event descriptions with the per-call synthetic journal fixtures. Do not turn a timing correlation into a caller quotation or change the provider path based on an undocumented assumption.
+
+### Files in scope
+
+- `CURRENT_TASK.md`
+- `BUILD_PLAN.md`
+- `STAGE_1_PROVIDER_RESEARCH.md`
+
+### Acceptance checks
+
+- Review official GPT-Live delegation and session-management event documentation.
+- Compare its fields and limits with the local journal fixture in `tests/test_twilio_call_events.py`.
+- `.venv\Scripts\python.exe -m unittest discover -s tests -v`
+- `.venv\Scripts\python.exe -m compileall -q app tests`
+- `git diff --check`
+
+### Guardrails
+
+- Only select a fragment as preceding the offset if `end_ms <= offset_ms`; exclude straddling and later fragments.
+- Treat delegation offset as timing metadata, not transcript text or caller-turn completion.
+- Keep the journal advisory if the docs do not guarantee complete delivery and single-utterance association.
+- No provider calls, server, prompts, or live calls.
+
+**Status:** Completed; offset is insufficient to establish exact utterance association.
+
+### Completion record (2026-09-30)
+
+- OpenAI documents an `offset_ms` on `session.delegation.created` and separately documents transcript `start_ms`/`end_ms`. For purely temporal filtering, only fragments ending at/before an offset could be included; a fragment crossing or after it must be excluded.
+- This does not establish an exact problem utterance: delegation metadata contains no task text; the offset is a session point rather than a user-turn boundary; prior caller turns may also precede it; and transcript fragments may arrive unevenly with no event that confirms all intervals before the offset have arrived. The documented offset example is in the client-delegation section, while the selected TAC app config uses Responses delegation.
+- The local fixture preserves intervals and event IDs, but cannot prove completeness or intent association. No code now returns transcript text as `TrustedCallContext`.
+- Sources: [GPT-Live delegation](https://developers.openai.com/api/docs/guides/live-delegation) and [GPT-Live session management](https://developers.openai.com/api/docs/guides/live-conversations).
+- Acceptance: 204 tests passed, 9 PostgreSQL tests skipped; compileall and diff check passed.
+
+**Next gate:** do not enable backend actions or live calls until the project supplies (1) an approved caller-turn/transcript source that meets Architecture raw-text requirements, (2) a source-reviewed GPT-Live interruption mapper, and (3) owner-approved receptionist/disclosure/tool wording. The code path remains unmounted from `app.main`; no current safe local step can satisfy those missing external facts.
+
 ---
 
 ## Completed task: Twilio Agent Connect GPT-Live runtime compatibility (mock-only)
