@@ -276,28 +276,9 @@ class PerCallGPTLiveProvider(GPTLiveProvider):
     async def _dispatch_model_event(self, conv_id: str, session: Any, event: dict[str, Any]) -> None:
         if event.get("type") == "session.input_transcript.delta":
             self.call_registry.record_input_transcript_event(conv_id, event)
-        mapper = self.config.interruption_event_mapper
-        voice_session = self.call_registry.get_voice_session(conv_id)
-        if mapper is not None and voice_session is not None:
-            try:
-                interrupted = mapper(event)
-            except Exception:
-                event_id = event.get("event_id")
-                await voice_session.handle(VoiceEvent(
-                    EventKind.FAILED,
-                    event_id=event_id if isinstance(event_id, str) and event_id else f"mapper-failed:{conv_id}",
-                ))
-                interrupted = False
-            if interrupted:
-                event_id = event.get("event_id")
-                if not isinstance(event_id, str) or not event_id:
-                    await voice_session.handle(VoiceEvent(
-                        EventKind.FAILED, event_id=f"interrupt-id-missing:{conv_id}"
-                    ))
-                else:
-                    await voice_session.handle(VoiceEvent(
-                        EventKind.INTERRUPTED, event_id=event_id
-                    ))
+        # GPT-Live handles speech interruption internally. TAC's selected
+        # provider exposes no separate barge-in event; transcript deltas and
+        # generic errors are not reliable interruption signals.
         await super()._dispatch_model_event(conv_id, session, event)
         if event.get("type") == "session.closed":
             voice_session = self.call_registry.get_voice_session(conv_id)
@@ -325,9 +306,6 @@ class PerCallGPTLiveProviderConfig(GPTLiveProviderConfig):
     """TAC configuration selecting the call-isolated GPT-Live provider."""
 
     call_registry: TwilioCallRegistry = Field(exclude=True, repr=False)
-    interruption_event_mapper: Callable[[dict[str, Any]], bool] | None = Field(
-        default=None, exclude=True, repr=False
-    )
 
     @model_validator(mode="after")
     def require_call_scoped_tools(self) -> "PerCallGPTLiveProviderConfig":

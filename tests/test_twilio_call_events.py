@@ -116,17 +116,14 @@ class TwilioCallEventTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(voice_session.state, SessionState.CLOSED)
         self.assertEqual(sent, [])
 
-    async def test_injected_interruption_mapper_suppresses_stale_tool_result(self) -> None:
+    async def test_caller_transcript_delta_is_not_treated_as_interruption(self) -> None:
         registry = TwilioCallRegistry()
         backend = BackendProbe("CA-interrupt")
         registry.register("CA-interrupt", backend, lambda: TrustedCallContext(
             session_id="CA-interrupt", caller_utterance="caller words"
         ))
         registry.mark_started("CA-interrupt")
-        provider = make_provider(
-            registry,
-            interruption_event_mapper=lambda event: event.get("type") == "caller.interruption",
-        )
+        provider = make_provider(registry)
         sent: list[dict] = []
         class Socket:
             async def send(self, payload: str) -> None:
@@ -145,11 +142,17 @@ class TwilioCallEventTests(unittest.IsolatedAsyncioTestCase):
             await entered.wait()
             await provider._dispatch_model_event(
                 "CA-interrupt", SimpleNamespace(metadata={}),
-                {"type": "caller.interruption", "event_id": "interrupt-event"},
+                {
+                    "type": "session.input_transcript.delta",
+                    "event_id": "input-delta",
+                    "delta": "wait, that's wrong",
+                    "start_ms": 0,
+                    "end_ms": 100,
+                },
             )
             release.set()
             await task
-        self.assertEqual(sent, [])
+        self.assertEqual([event["type"] for event in sent], ["response.item.create", "response.create"])
         self.assertEqual(len(backend.calls), 1)
 
     async def test_port_send_failure_is_sanitized_and_fails_session(self) -> None:

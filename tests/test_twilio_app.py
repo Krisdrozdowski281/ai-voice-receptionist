@@ -38,7 +38,6 @@ def make_application(*, clock=lambda: 0.0):
         tool_descriptions={name: f"Test-only description for {name}" for name in PILOT_BACKEND_TOOL_NAMES},
         backend_factory=BackendProbe,
         transcript_provider=lambda call_sid: f"trusted words for {call_sid}",
-        interruption_event_mapper=lambda event: False,
         clock=clock,
     )
 
@@ -54,7 +53,6 @@ class TwilioApplicationFactoryTests(unittest.IsolatedAsyncioTestCase):
             "tool_descriptions": {name: f"Description {name}" for name in PILOT_BACKEND_TOOL_NAMES},
             "backend_factory": BackendProbe,
             "transcript_provider": lambda _: "caller words",
-            "interruption_event_mapper": lambda _: False,
         }
         for field, bad_value in (("disclosure_text", " "), ("session_instructions", "")):
             with self.subTest(field=field), self.assertRaises(ValueError):
@@ -63,10 +61,6 @@ class TwilioApplicationFactoryTests(unittest.IsolatedAsyncioTestCase):
         incomplete.pop(PILOT_BACKEND_TOOL_NAMES[0])
         with self.assertRaises(ValueError):
             create_tac_voice_application(**(kwargs | {"tool_descriptions": incomplete}))
-        missing_mapper = dict(kwargs)
-        missing_mapper.pop("interruption_event_mapper")
-        with self.assertRaisesRegex(ValueError, "interruption event mapper"):
-            create_tac_voice_application(**missing_mapper)
 
     async def test_signed_handler_registers_call_before_disclosure_stream_twiml(self) -> None:
         application = make_application()
@@ -123,7 +117,6 @@ class TwilioApplicationFactoryTests(unittest.IsolatedAsyncioTestCase):
             tool_descriptions={name: f"Test-only description for {name}" for name in PILOT_BACKEND_TOOL_NAMES},
             backend_factory=lambda call_sid: (now.__setitem__(0, now[0] + 1) or BackendProbe(call_sid)),
             transcript_provider=lambda call_sid: f"trusted words for {call_sid}",
-            interruption_event_mapper=lambda event: False,
             clock=lambda: now[0],
         )
         form = {"CallSid": "CA-slow-backend", "From": "+447700900003"}

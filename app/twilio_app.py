@@ -108,7 +108,6 @@ def create_tac_voice_application(
     tool_descriptions: dict[str, str],
     backend_factory: BackendFactory,
     transcript_provider: TranscriptProvider,
-    interruption_event_mapper: Callable[[dict[str, Any]], bool] | None = None,
     disclosure_deadline_seconds: float = 5.0,
     server_config: TACServerConfig | None = None,
     clock: Callable[[], float] = monotonic,
@@ -124,8 +123,6 @@ def create_tac_voice_application(
     _require_text("disclosure_text", disclosure_text)
     if not callable(backend_factory) or not callable(transcript_provider):
         raise ValueError("backend factory and transcript provider are required")
-    if not callable(interruption_event_mapper):
-        raise ValueError("a verified provider interruption event mapper is required")
     if not 0 < disclosure_deadline_seconds <= 5:
         raise ValueError("disclosure deadline must be between 0 and 5 seconds")
     if not isinstance(tool_descriptions, dict) or set(tool_descriptions) != set(PILOT_BACKEND_TOOL_NAMES):
@@ -161,7 +158,6 @@ def create_tac_voice_application(
     provider_config = PerCallGPTLiveProviderConfig(
         openai_api_key=openai_api_key,
         call_registry=registry,
-        interruption_event_mapper=interruption_event_mapper,
         default_session_config=session_config,
     )
     channel = InboundTACVoiceChannel(

@@ -1,5 +1,22 @@
 # Current Task
 
+## Stage 3 continuation: remove unsupported GPT-Live interruption mapper requirement
+
+### Completion record (2026-10-01)
+
+- Reviewed the current official Twilio GPT-Live tutorial and pinned TAC 2.5.0 provider source. Both describe the selected GPT-Live path as full-duplex with interruption handled internally; TAC does not expose a separate generic barge-in event to this application adapter.
+- Removed the app factory's requirement for an injected interruption mapper. The adapter continues to retain caller transcript deltas as advisory evidence and does not infer interruption from those deltas or generic errors. Provider-neutral `VoiceSession` interruption behavior remains independently tested; actual phone playback/barging behavior is a Stage 4 runtime check.
+- Added a regression test proving a caller transcript delta arriving during a pending tool operation is not treated as an interruption event and does not suppress the tool result.
+- Sources: Twilio [GPT-Live with Agent Connect tutorial](https://www.twilio.com/en-us/blog/developers/tutorials/integrations/tac-gpt-live-voice-ai-agent-python); OpenAI [GPT-Live session guide](https://developers.openai.com/api/docs/guides/live-conversations). Pinned TAC source inspected locally at `twilio-agent-connect==2.5.0`.
+- Acceptance: `.venv\\Scripts\\python.exe -m unittest discover -s tests -v` ran 204 tests (195 passed, 9 PostgreSQL integration tests skipped); `.venv\\Scripts\\python.exe -m compileall -q app tests` passed; `git diff --check` passed with existing LF/CRLF normalization notices. No provider, server, or live call was started.
+
+### Remaining Stage 3 gates
+
+- Owner review/approval or revision of the fixed scripts in `SAFETY_SCRIPT_REVIEW.md`.
+- A source-backed caller-turn/transcript boundary meeting Architecture raw-text requirements; GPT-Live deltas remain advisory and delegation offsets do not prove completion or association.
+- Owner-approved receptionist, disclosure, and tool wording before enabling the assembled app.
+- The isolated factory remains unmounted from `app.main`; no backend actions or live calls are enabled.
+
 ## Completed task: strict GPT-Live tool parameter schemas from clause 7
 
 Generate provider-facing parameter schemas from the existing 14 clause-7 Pydantic request contracts. Mark every object closed, require every property, preserve nullable fields, and translate the sole defaulted argument (`hold_slot.ttl_seconds`) to explicit nullable input so the later backend adapter can map null to the existing backend default. Do not publish schemas, invent business descriptions, implement tool execution, write prompts, or wire providers.
@@ -401,7 +418,7 @@ Assess whether the documented `session.delegation.created.offset_ms` provides a 
 - Sources: [GPT-Live delegation](https://developers.openai.com/api/docs/guides/live-delegation) and [GPT-Live session management](https://developers.openai.com/api/docs/guides/live-conversations).
 - Acceptance: 204 tests passed, 9 PostgreSQL tests skipped; compileall and diff check passed.
 
-**Next gate:** do not enable backend actions or live calls until the project supplies (1) an approved caller-turn/transcript source that meets Architecture raw-text requirements, (2) a source-reviewed GPT-Live interruption mapper, and (3) owner-approved receptionist/disclosure/tool wording. The code path remains unmounted from `app.main`; no current safe local step can satisfy those missing external facts.
+**Next gate:** do not enable backend actions or live calls until the project supplies (1) an approved caller-turn/transcript source that meets Architecture raw-text requirements and (2) owner-approved receptionist/disclosure/tool wording. GPT-Live/TAC handle interruption internally; do not fabricate an application mapper from transcript or error events. Verify real audio/barge-in behavior during Stage 4. The code path remains unmounted from `app.main`.
 
 ## Completed task: prepare human review packet for fixed UK safety scripts
 
@@ -438,7 +455,7 @@ Compare each local fixed safety script against current authoritative UK guidance
 - Recorded exact current text, source-supported coverage, and specific owner decisions in [SAFETY_SCRIPT_REVIEW.md](SAFETY_SCRIPT_REVIEW.md). No safety script or test was changed and no script is marked approved.
 - Acceptance: 204 tests passed, 9 PostgreSQL tests skipped; compileall and diff check passed. Source research only; no live system was used.
 
-**Next gate:** project owner must review/approve or revise the scripts in `SAFETY_SCRIPT_REVIEW.md`. The transcript boundary, interruption mapper, and business/disclosure wording gates also remain unresolved before any live call.
+**Next gate:** project owner must review/approve or revise the scripts in `SAFETY_SCRIPT_REVIEW.md`. The transcript boundary and business/disclosure wording gates also remain unresolved before any live call. GPT-Live/TAC interruption is handled internally; verify the selected provider's actual audio behavior during Stage 4.
 
 ---
 

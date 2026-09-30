@@ -245,3 +245,9 @@ Official OpenAI documentation checked for the Stage 3 browser adapter: `https://
 
 - Prepared `SAFETY_SCRIPT_REVIEW.md` by comparing the existing gas, CO, electrical, water/electrical, and flooding script text (plus lockout escalation) with National Gas, Cadent, HSE, NHS, Electrical Safety First, Met Office, and GOV.UK guidance.
 - Flagged owner decisions around evacuation/non-re-entry, CO symptom escalation, fire response, safe electrical isolation, stopcock direction, and the lockout escalation phrase. No script was edited or approved; Architecture clause 8.5 still requires owner review before real calls.
+
+## GPT-Live interruption event review â€” 2026-10-01
+
+- Twilio's current Agent Connect GPT-Live tutorial states that GPT-Live handles interruption logic and that the application does not need client-driven barge-in/audio-truncate bookkeeping. The pinned `twilio-agent-connect==2.5.0` provider source agrees: it forwards `session.output_audio.delta` to Twilio and explicitly relies on GPT-Live for full-duplex interruption; its event dispatcher exposes no separate interruption callback to this adapter.
+- The application must not infer interruption from `session.input_transcript.delta` (which is uneven and has no turn-completion event) or generic `error` events. Removed the unsupported mapper dependency from the isolated app factory. `VoiceSession`'s generic interruption handling remains covered independently; verify actual selected-path audio interruption and playback during Stage 4 real-line testing.
+- Sources: https://www.twilio.com/en-us/blog/developers/tutorials/integrations/tac-gpt-live-voice-ai-agent-python and https://developers.openai.com/api/docs/guides/live-conversations .
