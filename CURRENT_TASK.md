@@ -1,11 +1,35 @@
 # Current Task
 
+## Model-drafted lockout safety proposal — owner review pending
+
+Codex, not the owner, drafted the following fixed spoken text for `lockout_vulnerability`:
+
+> "If a child, vulnerable adult, or someone needing medical help is locked inside and may be in immediate danger, call 999 now. Please do not wait for a locksmith or for this service."
+
+Proposed backend-owned route: stop the normal capture/booking flow immediately. If a configured human is available, request an urgent transfer; otherwise create a safety-escalated lead and queue urgent owner notification for a callback. Current code has no live transfer configured and returns `callback` only after a durable lead exists. Never claim a transfer, callback, SMS delivery, or emergency-service contact before its own outcome is confirmed. The 999 instruction must not wait for those operations. This is a proposal, not an active script or permission for a live call. The owner need only approve or revise this exact proposal after reviewing it against the linked UK guidance; they are not expected to author it from scratch.
+
+Evidence: [GOV.UK police emergency guidance](https://www.gov.uk/contact-police) says call 999 when someone is in immediate danger; [GOV.UK child-risk guidance](https://www.gov.uk/report-child-abuse) says to call 999 if a child is at immediate risk. The proposed transfer/callback fallback is a project workflow choice under `ARCHITECTURE.md` clause 8.7, not a claim made by those sources.
+
+---
+
+## Active Codex-direct task: offline Stage 3 pilot rehearsal
+
+**Outcome:** Provide a single deterministic, local acceptance path that exercises the existing isolated voice assembly and backend lead-capture flow through fakes. This is an offline rehearsal, not a live phone bridge or pilot launch.
+
+**Scope:** In the current checkout, build the smallest integration test/harness needed to cover a routine caller, a safety detail revealed later, duplicate provider events, a tool timeout/unknown outcome, and call close. Verify signed inbound context, disclosure-first response, trusted completed caller text, backend-owned safety decisions, and that no pricing or booking runs. Reuse existing implementations; fix only defects demonstrated by these tests. Keep `app.main` fail-closed and the `lockout_vulnerability` wording branch unconfigured.
+
+**Workflow:** Codex implements this task directly; do not invoke the retired stage runner. Before editing, identify exact in-scope files from the current code and preserve pre-existing user changes. Afterward run `.venv\Scripts\python.exe -m unittest discover -s tests -v`, `.venv\Scripts\python.exe -m compileall -q app tests`, and `git diff --check`; run other relevant checks if the changed files require them. Review the diff and commit/push only accepted in-scope files. Record precise results here, then continue another independent offline Stage 3 task if safe.
+
+**Boundaries:** No real credentials, API session, phone call, paid run, production database, migration, deployment, pricing, booking, or newly active safety script. The proposed `lockout_vulnerability` wording and route above require owner approval before that branch or any related live-call handling can be enabled. Do not call Stage 3 or the provider bridge complete from fake-only evidence.
+
+---
+
 **Stage:** Stage 3 — owner-approved receptionist wording (test-only configuration)
 **Status:** Completed and accepted by Codex; awaiting owner decision on the remaining lockout escalation wording.
 
 ## Current objective
 
-No active implementation task is assigned. The `lockout_vulnerability` script and escalation phrase require owner review before related live-call handling can be assigned.
+The wording checkpoint below is complete. The active Codex-direct offline rehearsal above is independent of the unresolved `lockout_vulnerability` script and escalation phrase, which still require owner review before related live-call handling can be assigned.
 
 ## Completed files in scope
 

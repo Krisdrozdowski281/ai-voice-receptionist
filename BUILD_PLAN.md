@@ -19,7 +19,7 @@
 
 **Progress:** all 14 normative clause-7 tool names, enums and response envelopes are preserved; A9 deliberately permits required-nullable unresolved lead address fields. The health-only FastAPI shell still exposes only `/health`. Pure postcode, safety and address-confirmation helpers, backend capture/reassessment, audited bounded dispatch, injected classification, Redis problem-state and PostgreSQL lead/outbox adapters are implemented. The final suite passes 117 tests, including nine tests against an isolated PostgreSQL engine. The unapplied schema proposal covers lead payloads, action-key uniqueness, outbox leases/delivery state, audit and retention metadata. Pricing/booking/provider tools remain unavailable. No live migration or provider integration is enabled.
 
-**Qwen read order:** begin with `CURRENT_TASK.md` for the exact active assignment, then use this `BUILD_PLAN.md` for its place and boundaries in the staged work. Consult `ARCHITECTURE.md` as the binding technical constraint and `HANDOVER.md` for supporting business/project context; those documents do not replace the current task and build plan.
+**Codex read order:** begin with the top of `CURRENT_TASK.md` and current Git state, then use this `BUILD_PLAN.md` for stage scope. Consult relevant `ARCHITECTURE.md` clauses as binding constraints and `HANDOVER.md` for business context. Historical task records do not override the active top section.
 
 **Owner safety-script review:** complete. On 2026-10-01, the owner approved the five existing fixed scripts as written; no script code was changed. The `lockout_vulnerability` trigger still lacks a fixed spoken escalation script.
 
@@ -29,11 +29,11 @@
 
 **Owner-approved receptionist wording:** approved on 2026-10-01. A pure copy builder now supplies the approved disclosure, session instructions, and seven pilot tool descriptions when given an explicit business name. Tests use fictional names only; the assembled factory remains unmounted from `app.main`, and no provider or call is started.
 
-**Next gate:** the `lockout_vulnerability` trigger still has no fixed spoken escalation phrase; that safety wording remains unresolved. Provider-runtime validation, authentication/configuration review, and real-line disclosure/playback/barge-in checks remain separate Stage 4 work. Do not enable live calls or backend actions from this copy-only checkpoint.
+**Next gate:** Codex has drafted a proposed `lockout_vulnerability` spoken line and escalation route at the top of `CURRENT_TASK.md`; owner review is still required before that wording is active. Provider-runtime validation, authentication/configuration review, and real-line disclosure/playback/barge-in checks remain separate Stage 4 work. Do not enable live calls or backend actions from this copy-only checkpoint.
 
-**Next Qwen task:** none assigned; resolve the outstanding lockout escalation script through owner review before any related live-call handling. Stage 4 provider and real-line checks remain separately gated.
+**Next Codex task:** implement the active offline Stage 3 rehearsal in `CURRENT_TASK.md`; the pending owner review of lockout wording blocks that branch and live-call handling, not independent local verification. Stage 4 provider and real-line checks remain separately gated.
 
-**Automated handoff:** each assigned task must include exact `## Files in scope` and `## Acceptance checks` bullet lists in `CURRENT_TASK.md`. Cline runs `tools\stage-runner\begin-stage.ps1` before editing and `tools\stage-runner\complete-stage.ps1` once after implementation. The latter runs the allow-listed checks, asks Codex CLI for a read-only review, then records task closeout and commits/pushes only if Codex accepts. See `tools/stage-runner/README.md`.
+**Historical automated handoff:** `tools/stage-runner` remains for reference but is not the active Codex workflow. Codex implements and reviews its own bounded tasks directly, runs the documented acceptance checks, and commits/pushes scoped accepted checkpoints without invoking that runner.
 
 **Completed task acceptance checks:** `.venv\Scripts\python.exe -m unittest discover -s tests -v`, `.venv\Scripts\python.exe -m compileall -q app tests`, and `git diff --check`. Commit and push each accepted task in a scoped commit; preserve unrelated work.
 
@@ -74,13 +74,11 @@ Latest local continuation: Stage 2 local backend implementation and acceptance c
 ## Working rules
 
 - One agent edits at a time.
-- Qwen investigates and debugs.
-- DeepSeek Coder performs small focused edits and tests.
-- Codex owns architecture, vendor verification, final review, and acceptance.
+- Codex implements, tests, verifies vendors, reviews, and orchestrates the current build. Older Qwen/DeepSeek handoff records are historical only.
 - Every completed stage must have recorded test evidence before the next stage begins.
-- Qwen leaves completed work uncommitted. After Codex review and acceptance checks pass, Codex creates a separate Git commit for that completed stage and pushes it to the verified GitHub remote before starting the next stage.
+- After Codex's review and acceptance checks pass, Codex commits each significant completed checkpoint in scope and pushes it to the verified GitHub remote before continuing.
 - Before pushing, verify the repository root, branch/upstream, remote URL, and target; keep unrelated work out of the stage commit. Do not force-push or rewrite history.
-- At each handoff, read `CURRENT_TASK.md` first and `BUILD_PLAN.md` second; stop after the active task rather than choosing the next one.
+- Codex may choose the next bounded, offline task within the approved stage after acceptance, while preserving owner and phase gates. Do not run the guarded Cline closeout unless explicitly requested.
 - Never place secrets in the repository or in prompts.
 
 ## Latest automated handoff result
@@ -90,4 +88,4 @@ Latest local continuation: Stage 2 local backend implementation and acceptance c
 - Codex review: accepted after the guarded Codex CLI review could not start because its installed model cache reported `missing field base_instructions`.
 - Acceptance checks: `.venv\Scripts\python.exe -m unittest discover -s tests -v` passed (218 tests ran; 9 PostgreSQL integration tests skipped); `.venv\Scripts\python.exe -m compileall -q app tests` passed; `git diff --check` passed.
 - Changed files: `app/twilio_receptionist_copy.py`, `tests/test_twilio_receptionist_copy.py`, `tests/test_twilio_app.py`, `BUILD_PLAN.md`, `CURRENT_TASK.md`.
-- Next task: none assigned; owner review is required for the unresolved `lockout_vulnerability` spoken script and escalation phrase before related live-call work.
+- Next Codex task: the offline Stage 3 rehearsal at the top of `CURRENT_TASK.md`. A model-drafted `lockout_vulnerability` proposal is ready for owner review; it is not active for real calls.
