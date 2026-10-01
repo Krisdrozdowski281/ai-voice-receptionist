@@ -38,6 +38,23 @@ Evidence: [GOV.UK police emergency guidance](https://www.gov.uk/contact-police) 
 - Acceptance checks: `.venv\Scripts\python.exe -m unittest discover -s tests -v` passed (219 tests ran; 9 PostgreSQL integration tests skipped); `.venv\Scripts\python.exe -m compileall -q app tests` passed; `git diff --check` passed, with Git reporting LF/CRLF normalization notices for modified text files.
 - This is mock-only evidence. It does not complete Stage 3 or validate provider runtime, authentication/configuration, real-line playback, or interruption behavior. The owner review of the drafted lockout proposal remains a gate before related call handling can be enabled.
 
+## Completed Codex-direct follow-up: advisory transcript-delta isolation
+
+**Outcome:** Extend the offline rehearsal to prove that a GPT-Live caller transcript delta remains advisory when it disagrees with the completed caller transcript from the transcription sidecar. Backend capture must continue to use only the completed, call-bound sidecar text.
+
+**Scope:** Add this check to the existing integration rehearsal using a fake provider event and fake dispatch only. Make no application behavior changes unless the check demonstrates a defect; record and review any scope expansion first. Keep all provider connections fake and `app.main` fail-closed.
+
+**Files and checks recorded before editing:** `tests/test_stage3_offline_rehearsal.py`, `CURRENT_TASK.md`, and `BUILD_PLAN.md`; `.venv\Scripts\python.exe -m unittest discover -s tests -v`, `.venv\Scripts\python.exe -m compileall -q app tests`, and `git diff --check`.
+
+**Boundaries:** No real credentials, API session, phone call, production database, migration, deployment, pricing, booking, or safety-script activation. Do not claim provider-runtime or Stage 3 completion from fakes.
+
+### Completion record (2026-10-01)
+
+- Extended `tests/test_stage3_offline_rehearsal.py` with a fake GPT-Live input-transcript delta that conflicts with the completed sidecar transcript. The journal retains the delta as advisory/incomplete, while the following `capture_problem` still receives only the sidecar's exact completed sentence.
+- No application code changed. The fake SDK dispatch is patched locally and no provider connection or live call is opened.
+- Acceptance checks: `.venv\Scripts\python.exe -m unittest discover -s tests -v` passed (219 tests ran; 9 PostgreSQL integration tests skipped); `.venv\Scripts\python.exe -m compileall -q app tests` passed; `git diff --check` passed, with Git reporting LF/CRLF normalization notices for modified text files.
+- This adds offline confidence only. Provider-runtime, Stage 4 real-line checks, and owner review of the drafted lockout branch remain gates.
+
 ---
 
 **Stage:** Stage 3 — owner-approved receptionist wording (test-only configuration)

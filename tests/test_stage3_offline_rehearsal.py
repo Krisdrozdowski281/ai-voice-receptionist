@@ -186,6 +186,22 @@ class Stage3OfflineRehearsalTests(unittest.IsolatedAsyncioTestCase):
             self.fail("completed transcript did not reach the signed call context")
 
         await complete_turn(1, "The kitchen tap is dripping.")
+        advisory_delta = {
+            "type": "session.input_transcript.delta",
+            "event_id": "gpt-live-advisory-1",
+            "delta": "The boiler has failed.",
+            "start_ms": 0,
+            "end_ms": 80,
+        }
+        fake_gpt_session = object()
+        with patch.object(GPTLiveProvider, "_dispatch_model_event", new_callable=AsyncMock) as dispatch:
+            await provider._dispatch_model_event(call_sid, fake_gpt_session, advisory_delta)
+        dispatch.assert_awaited_once_with(call_sid, fake_gpt_session, advisory_delta)
+        advisory_snapshot = application.registry.caller_transcript_snapshot(call_sid)
+        assert advisory_snapshot is not None
+        self.assertEqual(advisory_snapshot.text, "The boiler has failed.")
+        self.assertFalse(advisory_snapshot.utterance_complete)
+
         capture_event = {
             "id": "provider-item-capture",
             "call_id": "provider-call-capture",
