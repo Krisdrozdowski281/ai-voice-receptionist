@@ -1,6 +1,6 @@
 # UK Trades AI Receptionist — Build Plan
 
-**Status:** Stage 1 documented complete; Stage 2 local backend implementation/tests and A9/A10 fixes accepted. Stage 3 has mock-only voice, browser-media, fail-closed browser SDP endpoint, GPT-Live sideband bridge, and Twilio Agent Connect GPT-Live runtime compatibility checkpoints. Selected SDK 2.5.0 surface passed with fakes; no telephony or provider call is wired.
+**Status:** Stage 1 documented complete; Stage 2 local backend implementation/tests and A9/A10 fixes accepted. Stage 3 has mock-only voice, browser-media, fail-closed browser SDP endpoint, GPT-Live sideband bridge, Twilio Agent Connect GPT-Live runtime compatibility, and an integrated offline pilot rehearsal. Selected SDK 2.5.0 surface passed with fakes; no telephony or provider call is wired.
 **Authority:** `ARCHITECTURE.md` is binding. `HANDOVER.md` contains the business and phase requirements.
 
 ## Five approved build stages
@@ -27,11 +27,11 @@
 
 **Latest checkpoint complete:** the owner-approved receptionist copy builder supplies disclosure, session instructions, and all seven pilot tool descriptions from an explicit business name. The isolated TAC factory tests use varied fictional names and leave `app.main` unchanged. Full local acceptance ran 218 tests (9 PostgreSQL integration tests skipped), plus compileall and diff check. No provider request, server, backend action, or live call was started.
 
+**Latest offline rehearsal checkpoint complete (2026-10-01):** `tests/test_stage3_offline_rehearsal.py` exercises signed inbound TwiML, disclosure-first XML, per-call trusted completed transcript, a later deterministic water/electrical emergency, duplicate provider tool events, backend-selected fixed safety wording, a persisted-but-unknown lead-write result, and cleanup while the write is unresolved. All provider/transcription sockets and storage are fakes. Acceptance: 219 tests ran (210 passed, 9 PostgreSQL integration tests skipped); compileall and diff check passed. No provider request, server listener, live call, pricing, or booking ran. `app.main` remains fail-closed; this is not Stage 3 or provider-bridge completion.
+
 **Owner-approved receptionist wording:** approved on 2026-10-01. A pure copy builder now supplies the approved disclosure, session instructions, and seven pilot tool descriptions when given an explicit business name. Tests use fictional names only; the assembled factory remains unmounted from `app.main`, and no provider or call is started.
 
-**Next gate:** Codex has drafted a proposed `lockout_vulnerability` spoken line and escalation route at the top of `CURRENT_TASK.md`; owner review is still required before that wording is active. Provider-runtime validation, authentication/configuration review, and real-line disclosure/playback/barge-in checks remain separate Stage 4 work. Do not enable live calls or backend actions from this copy-only checkpoint.
-
-**Next Codex task:** implement the active offline Stage 3 rehearsal in `CURRENT_TASK.md`; the pending owner review of lockout wording blocks that branch and live-call handling, not independent local verification. Stage 4 provider and real-line checks remain separately gated.
+**Remaining gates:** the drafted `lockout_vulnerability` line and route remain owner-review-only; do not enable related call handling before approval. Provider-runtime validation, authentication/configuration review, and real-line disclosure/playback/barge-in checks remain separate Stage 4 work. Do not enable live calls or backend actions based on fake-only rehearsal evidence.
 
 **Historical automated handoff:** `tools/stage-runner` remains for reference but is not the active Codex workflow. Codex implements and reviews its own bounded tasks directly, runs the documented acceptance checks, and commits/pushes scoped accepted checkpoints without invoking that runner.
 
@@ -88,4 +88,4 @@ Latest local continuation: Stage 2 local backend implementation and acceptance c
 - Codex review: accepted after the guarded Codex CLI review could not start because its installed model cache reported `missing field base_instructions`.
 - Acceptance checks: `.venv\Scripts\python.exe -m unittest discover -s tests -v` passed (218 tests ran; 9 PostgreSQL integration tests skipped); `.venv\Scripts\python.exe -m compileall -q app tests` passed; `git diff --check` passed.
 - Changed files: `app/twilio_receptionist_copy.py`, `tests/test_twilio_receptionist_copy.py`, `tests/test_twilio_app.py`, `BUILD_PLAN.md`, `CURRENT_TASK.md`.
-- Next Codex task: the offline Stage 3 rehearsal at the top of `CURRENT_TASK.md`. A model-drafted `lockout_vulnerability` proposal is ready for owner review; it is not active for real calls.
+- Next gate: the offline Stage 3 rehearsal is recorded complete in `CURRENT_TASK.md`. A model-drafted `lockout_vulnerability` proposal is ready for owner review; it is not active for real calls. Provider-runtime and real-line checks remain Stage 4 gates.

@@ -12,7 +12,7 @@ Evidence: [GOV.UK police emergency guidance](https://www.gov.uk/contact-police) 
 
 ---
 
-## Active Codex-direct task: offline Stage 3 pilot rehearsal
+## Completed Codex-direct task: offline Stage 3 pilot rehearsal
 
 **Outcome:** Provide a single deterministic, local acceptance path that exercises the existing isolated voice assembly and backend lead-capture flow through fakes. This is an offline rehearsal, not a live phone bridge or pilot launch.
 
@@ -20,7 +20,23 @@ Evidence: [GOV.UK police emergency guidance](https://www.gov.uk/contact-police) 
 
 **Workflow:** Codex implements this task directly; do not invoke the retired stage runner. Before editing, identify exact in-scope files from the current code and preserve pre-existing user changes. Afterward run `.venv\Scripts\python.exe -m unittest discover -s tests -v`, `.venv\Scripts\python.exe -m compileall -q app tests`, and `git diff --check`; run other relevant checks if the changed files require them. Review the diff and commit/push only accepted in-scope files. Record precise results here, then continue another independent offline Stage 3 task if safe.
 
+**Codex execution scope (recorded before implementation):**
+
+- `tests/test_stage3_offline_rehearsal.py` — add one deterministic end-to-end offline rehearsal using signed inbound TwiML and fakes for provider/transcription I/O and storage; cover the scenarios and invariants above.
+- `CURRENT_TASK.md` — record this bounded scope and the final verification/commit evidence.
+- `BUILD_PLAN.md` — record the accepted mock-only checkpoint and its limits after verification.
+- Existing application code is not in scope unless a rehearsal failure proves a defect; any such expansion must be recorded here before fixing it.
+- Required checks: `.venv\Scripts\python.exe -m unittest discover -s tests -v`, `.venv\Scripts\python.exe -m compileall -q app tests`, and `git diff --check`.
+
 **Boundaries:** No real credentials, API session, phone call, paid run, production database, migration, deployment, pricing, booking, or newly active safety script. The proposed `lockout_vulnerability` wording and route above require owner approval before that branch or any related live-call handling can be enabled. Do not call Stage 3 or the provider bridge complete from fake-only evidence.
+
+### Completion record (2026-10-01)
+
+- Added `tests/test_stage3_offline_rehearsal.py`, an end-to-end local rehearsal through the isolated TAC factory, signed `/twiml` callback, per-call provider dispatch, completed caller-transcript sidecar, `VoiceSession`, and `BackendTools`, with fake provider sockets and in-memory problem/lead/audit stores.
+- Covered disclosure-first TwiML, signed CallSid/phone context, routine capture followed by a later water/electrical emergency, duplicate provider event delivery, backend-selected fixed script despite a forged script argument, excluded pricing/booking tools, and a lead write that persists before returning a tool timeout. The call closes while that result is unknown; the backend may finish, but the closed session does not replay a result.
+- `app.main` remains without the isolated `/twiml` route. The rehearsal configures only the already reviewed `water_electrical` script for its fake backend; `lockout_vulnerability` remains unconfigured and no live provider/API session or phone call was started.
+- Acceptance checks: `.venv\Scripts\python.exe -m unittest discover -s tests -v` passed (219 tests ran; 9 PostgreSQL integration tests skipped); `.venv\Scripts\python.exe -m compileall -q app tests` passed; `git diff --check` passed, with Git reporting LF/CRLF normalization notices for modified text files.
+- This is mock-only evidence. It does not complete Stage 3 or validate provider runtime, authentication/configuration, real-line playback, or interruption behavior. The owner review of the drafted lockout proposal remains a gate before related call handling can be enabled.
 
 ---
 
@@ -29,7 +45,7 @@ Evidence: [GOV.UK police emergency guidance](https://www.gov.uk/contact-police) 
 
 ## Current objective
 
-The wording checkpoint below is complete. The active Codex-direct offline rehearsal above is independent of the unresolved `lockout_vulnerability` script and escalation phrase, which still require owner review before related live-call handling can be assigned.
+The owner-approved wording checkpoint and the offline Stage 3 pilot rehearsal are complete. The unresolved `lockout_vulnerability` script and escalation phrase still require owner review before related live-call handling can be assigned. Provider-runtime and real-line validation remain separate Stage 4 gates.
 
 ## Completed files in scope
 
