@@ -1,21 +1,33 @@
 # Current Task
 
-## Stage 3 continuation: remove unsupported GPT-Live interruption mapper requirement
+## Stage 3 continuation: per-call caller-transcript boundary
 
 ### Completion record (2026-10-01)
 
-- Reviewed the current official Twilio GPT-Live tutorial and pinned TAC 2.5.0 provider source. Both describe the selected GPT-Live path as full-duplex with interruption handled internally; TAC does not expose a separate generic barge-in event to this application adapter.
-- Removed the app factory's requirement for an injected interruption mapper. The adapter continues to retain caller transcript deltas as advisory evidence and does not infer interruption from those deltas or generic errors. Provider-neutral `VoiceSession` interruption behavior remains independently tested; actual phone playback/barging behavior is a Stage 4 runtime check.
-- Added a regression test proving a caller transcript delta arriving during a pending tool operation is not treated as an interruption event and does not suppress the tool result.
-- Sources: Twilio [GPT-Live with Agent Connect tutorial](https://www.twilio.com/en-us/blog/developers/tutorials/integrations/tac-gpt-live-voice-ai-agent-python); OpenAI [GPT-Live session guide](https://developers.openai.com/api/docs/guides/live-conversations). Pinned TAC source inspected locally at `twilio-agent-connect==2.5.0`.
-- Acceptance: `.venv\\Scripts\\python.exe -m unittest discover -s tests -v` ran 204 tests (195 passed, 9 PostgreSQL integration tests skipped); `.venv\\Scripts\\python.exe -m compileall -q app tests` passed; `git diff --check` passed with existing LF/CRLF normalization notices. No provider, server, or live call was started.
+- Added `app/twilio_transcript.py`: a lazy per-call Realtime transcription WebSocket using `intent=transcription`, `gpt-transcribe`, Twilio-compatible `audio/pcmu`, and server VAD. The API-key header and session setup are sent only after the call sidecar starts.
+- Forked inbound Twilio media into a bounded queue without awaiting OpenAI from TAC's forwarding path. Invalid or oversized media, queue overflow, invalid session events, missing or mismatched item IDs, duplicate completions, stale completions, unexpected session closure, setup/send failures, oversized text, and excess tracked turns do not produce trusted raw text.
+- Bound only a completed transcript item to its signed CallSid context; a new caller turn or sidecar failure clears it. Critical details still require the existing caller confirmation flow.
+- Current OpenAI references distinguish GPT-Live deltas from Realtime transcription events. The Realtime transcription guide documents completed items matched by `item_id`; the VAD guide describes turn detection support for transcription models, with `gpt-live-transcribe` and `gpt-realtime-whisper` as exceptions. The Realtime API reference documents `audio/pcmu` for transcription sessions. Sources: [Realtime transcription](https://developers.openai.com/api/docs/guides/realtime-transcription), [Realtime VAD](https://developers.openai.com/api/docs/guides/realtime-vad), [Realtime client events](https://platform.openai.com/docs/api-reference/realtime-client-events), [Realtime WebSockets](https://developers.openai.com/api/docs/guides/voice-websockets).
+- Mock-only acceptance: `.venv\Scripts\python.exe -m unittest discover -s tests -v` ran 215 tests (206 passed, 9 PostgreSQL integration tests skipped); `.venv\Scripts\python.exe -m compileall -q app tests` passed; `git diff --check` passed with existing LF/CRLF normalization notices. No provider request, server listener, or live phone call was started.
 
 ### Remaining Stage 3 gates
 
-- Owner review/approval or revision of the fixed scripts in `SAFETY_SCRIPT_REVIEW.md`.
-- A source-backed caller-turn/transcript boundary meeting Architecture raw-text requirements; GPT-Live deltas remain advisory and delegation offsets do not prove completion or association.
-- Owner-approved receptionist, disclosure, and tool wording before enabling the assembled app.
-- The isolated factory remains unmounted from `app.main`; no backend actions or live calls are enabled.
+- **Safety-script review completed by owner on 2026-10-01:** the five existing fixed scripts are approved as written; see `SAFETY_SCRIPT_REVIEW.md`. No code wording changed. The `lockout_vulnerability` trigger still has no fixed spoken script or approved escalation phrase.
+- Owner-approved receptionist, disclosure, and tool wording is still required before enabling the assembled app.
+- The isolated factory remains unmounted from `app.main`; no backend actions or live calls are enabled. The sidecar API/event path is mock-tested, not provider-runtime validated.
+- GPT-Live transcript deltas remain advisory only; do not infer a turn boundary from them, their timing, event gaps, or delegation offsets. Real-line playback and interruption behavior remain Stage 4 checks.
+
+### Completed scope
+
+- `app/twilio_call_context.py`
+- `app/twilio_app.py`
+- `app/twilio_transcript.py`
+- `tests/test_twilio_transcript.py`
+- `tests/test_twilio_call_context.py`
+- `tests/test_twilio_app.py`
+- `CURRENT_TASK.md`
+- `BUILD_PLAN.md`
+- `STAGE_1_PROVIDER_RESEARCH.md`
 
 ## Completed task: strict GPT-Live tool parameter schemas from clause 7
 

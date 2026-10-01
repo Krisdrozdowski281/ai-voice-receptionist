@@ -244,7 +244,24 @@ Official OpenAI documentation checked for the Stage 3 browser adapter: `https://
 ## UK fixed safety-script review packet â€” 2026-09-30
 
 - Prepared `SAFETY_SCRIPT_REVIEW.md` by comparing the existing gas, CO, electrical, water/electrical, and flooding script text (plus lockout escalation) with National Gas, Cadent, HSE, NHS, Electrical Safety First, Met Office, and GOV.UK guidance.
-- Flagged owner decisions around evacuation/non-re-entry, CO symptom escalation, fire response, safe electrical isolation, stopcock direction, and the lockout escalation phrase. No script was edited or approved; Architecture clause 8.5 still requires owner review before real calls.
+- The owner approved the five existing fixed scripts as written on 2026-10-01; their code text remains unchanged. `lockout_vulnerability` still has no fixed spoken script or approved escalation phrase, so that branch remains gated.
+
+## GPT-Live caller transcript boundary review - 2026-10-01
+
+- OpenAI's GPT-Live guide says `session.input_transcript.delta` has no item ID or completed conversational-turn event; delivery is uneven and fragments can cover only part of a sentence. The Live API reference confirms there is no transcript-done event. The selected TAC 2.5.0 provider forwards Twilio `media` payloads directly as `session.input_audio.append` and surfaces GPT-Live transcript deltas, without an exposed input-audio VAD-completion event.
+- Realtime `input_audio_buffer.speech_stopped` belongs to the distinct Realtime API event contract; do not treat it as available on GPT-Live. Realtime transcription returns a completed transcript item keyed by `item_id`. The current VAD guide states `gpt-live-transcribe` and `gpt-realtime-whisper` require turn detection off; a separate `gpt-transcribe` session can use Realtime VAD.
+- Recommended technical route: fork the inbound Twilio audio stream per call, preserve non-blocking forwarding to GPT-Live, and mirror its 8 kHz G.711 μ-law payload into an isolated Realtime transcription session configured with `gpt-transcribe` and `server_vad`. Accept only completed transcription items from that sidecar as caller transcript evidence. Keep all GPT-Live transcript fragments and incomplete/mismatched transcription results out of `TrustedCallContext`.
+- OpenAI's WebSocket guide documents G.711 μ-law at 8 kHz as an accepted Realtime audio format; this matches Twilio's stream and avoids audio transcoding if the transcription session accepts that format. This remains subject to config/schema validation before any live use.
+- This is documentation and installed-source review only. No second provider session or credentials were used, no media was forked, and no call/runtime wiring was added.
+- Sources: https://developers.openai.com/api/docs/guides/live-conversations ; https://developers.openai.com/api/reference/cli/resources/live ; https://developers.openai.com/api/docs/guides/realtime-transcription ; https://developers.openai.com/api/docs/guides/realtime-vad .
+
+## Per-call transcript boundary implementation - 2026-10-01
+
+- Added a mock-tested call-scoped worker that mirrors inbound Twilio media into `wss://api.openai.com/v1/realtime?intent=transcription`. Its session config selects transcription type, `gpt-transcribe`, `audio/pcmu`, and `server_vad`; the `session.updated` acknowledgment must echo that configuration. Completed events must match an item committed after a stop event and belong to the active caller turn.
+- The current OpenAI Realtime VAD guide describes VAD availability for transcription sessions and names `gpt-live-transcribe` and `gpt-realtime-whisper` as exceptions. Realtime transcription guidance documents completion events and matching by `item_id`; the client-event reference accepts PCMU for transcription session audio. This is the API contract implemented by the mock-tested connector.
+- The connector queues media in a bounded per-call queue, sends no network request during application assembly, and fails closed on malformed/overflowed audio and invalid, duplicate, mismatched, late, oversized, or post-disconnect transcript results. Per-call worker closure is awaited by the call cleanup path. Raw text remains transcription evidence; confirmation and backend validation remain required.
+- Acceptance: full suite 215 tests (206 passed, 9 PostgreSQL integration tests skipped); compileall and `git diff --check` passed. No provider request, server listener, credentials, or phone call was used. The current API connection/session acceptance remains unverified against a live provider.
+- Sources: https://developers.openai.com/api/docs/guides/realtime-transcription ; https://developers.openai.com/api/docs/guides/realtime-vad ; https://platform.openai.com/docs/api-reference/realtime-client-events ; https://developers.openai.com/api/docs/guides/voice-websockets .
 
 ## GPT-Live interruption event review â€” 2026-10-01
 

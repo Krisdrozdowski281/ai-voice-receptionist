@@ -34,6 +34,11 @@ from app.twilio_voice_session import (
     RegistryToolExecutor,
     TACSessionPort,
 )
+from app.twilio_transcript import (
+    CallerTranscriptSidecar,
+    CallerTranscriptTurn,
+    RealtimeConnectionManager,
+)
 from app.voice_session import EventKind, VoiceEvent, VoiceSession
 
 
@@ -49,6 +54,8 @@ class _CallBinding:
     created_at: float
     voice_session: VoiceSession | None = None
     transcript_journal: CallerTranscriptJournal = field(default_factory=CallerTranscriptJournal)
+    transcript_sidecar: CallerTranscriptSidecar | None = None
+    completed_utterance: str | None = None
 
 
 class TwilioCallRegistry:
@@ -59,6 +66,7 @@ class TwilioCallRegistry:
         *,
         pending_ttl_seconds: float = 60.0,
         disclosure_deadline_seconds: float | None = None,
+        transcription_connection_factory: Callable[[str], RealtimeConnectionManager] | None = None,
         clock: Callable[[], float] = monotonic,
     ) -> None:
         if pending_ttl_seconds <= 0:
@@ -67,6 +75,7 @@ class TwilioCallRegistry:
             raise ValueError("disclosure_deadline_seconds must be between 0 and 5 seconds")
         self.pending_ttl_seconds = pending_ttl_seconds
         self.disclosure_deadline_seconds = disclosure_deadline_seconds
+        self._transcription_connection_factory = transcription_connection_factory
         self._clock = clock
         self._calls: dict[str, _CallBinding] = {}
 
@@ -88,13 +97,22 @@ class TwilioCallRegistry:
         tools = create_twilio_backend_tools(backend, context_provider)
         now = self._clock()
         registration_time = now if created_at is None else created_at
-        self._calls[call_sid] = _CallBinding(
+        binding = _CallBinding(
             backend=backend,
             tools={tool.name: tool for tool in tools},
             started=False,
             expires_at=registration_time + self.pending_ttl_seconds,
             created_at=registration_time,
         )
+        self._calls[call_sid] = binding
+        if self._transcription_connection_factory is not None:
+            binding.transcript_sidecar = CallerTranscriptSidecar(
+                call_sid,
+                self._transcription_connection_factory,
+                on_turn_started=lambda _turn: self._clear_completed_utterance(call_sid),
+                on_turn_completed=lambda turn: self._record_completed_utterance(call_sid, turn),
+                on_failed=lambda _reason: self._clear_completed_utterance(call_sid),
+            )
 
     def register_from_twiml(
         self,
@@ -115,9 +133,13 @@ class TwilioCallRegistry:
             raise ValueError("signed TwiML request has no CallSid")
 
         async def context_for_call() -> TrustedCallContext:
-            utterance = transcript_provider(call_sid)
-            if inspect.isawaitable(utterance):
-                utterance = await utterance
+            binding = self._calls.get(call_sid)
+            if binding is not None and binding.transcript_sidecar is not None:
+                utterance = binding.completed_utterance
+            else:
+                utterance = transcript_provider(call_sid)
+                if inspect.isawaitable(utterance):
+                    utterance = await utterance
             if utterance is not None and not isinstance(utterance, str):
                 raise TypeError("caller transcript source returned invalid data")
             return TrustedCallContext(
@@ -142,6 +164,8 @@ class TwilioCallRegistry:
             raise ValueError("CallSid has no pending signed inbound context")
         binding.started = True
         binding.expires_at = float("inf")
+        if binding.transcript_sidecar is not None:
+            binding.transcript_sidecar.start()
 
     def assert_disclosure_deadline(self, call_sid: str) -> None:
         """Reject a stream start after the configured signed-callback deadline."""
@@ -185,6 +209,14 @@ class TwilioCallRegistry:
             return ToolFailure(reason=FailureReason.UNAVAILABLE).model_dump(mode="json")
 
     def close_call(self, call_sid: str) -> None:
+        binding = self._calls.pop(call_sid, None)
+        if binding is not None and binding.transcript_sidecar is not None:
+            binding.transcript_sidecar.cancel()
+
+    async def close_call_async(self, call_sid: str) -> None:
+        binding = self._calls.get(call_sid)
+        if binding is not None and binding.transcript_sidecar is not None:
+            await binding.transcript_sidecar.close()
         self._calls.pop(call_sid, None)
 
     def get_voice_session(self, call_sid: str) -> VoiceSession | None:
@@ -209,6 +241,28 @@ class TwilioCallRegistry:
         binding = self._calls.get(call_sid)
         return binding.transcript_journal.snapshot() if binding else None
 
+    def record_inbound_media(self, call_sid: str, payload: str) -> bool:
+        binding = self._calls.get(call_sid)
+        if binding is None or not binding.started or binding.transcript_sidecar is None:
+            return False
+        return binding.transcript_sidecar.submit_media_payload(payload)
+
+    def latest_completed_utterance(self, call_sid: str) -> str | None:
+        binding = self._calls.get(call_sid)
+        if binding is None or binding.transcript_sidecar is None or binding.transcript_sidecar.failed:
+            return None
+        return binding.completed_utterance
+
+    def _clear_completed_utterance(self, call_sid: str) -> None:
+        binding = self._calls.get(call_sid)
+        if binding is not None:
+            binding.completed_utterance = None
+
+    def _record_completed_utterance(self, call_sid: str, turn: CallerTranscriptTurn) -> None:
+        binding = self._calls.get(call_sid)
+        if binding is not None and binding.started:
+            binding.completed_utterance = turn.text
+
 
 class PerCallGPTLiveProvider(GPTLiveProvider):
     """Route TAC's internal conv_id-aware dispatcher to an isolated call map."""
@@ -223,6 +277,13 @@ class PerCallGPTLiveProvider(GPTLiveProvider):
     ) -> None:
         self.call_registry = call_registry
         super().__init__(channel, tac_config, config)
+
+    async def handle_websocket(self, websocket: Any) -> None:
+        """Mirror media frames into the per-call sidecar without awaiting I/O."""
+
+        await super().handle_websocket(
+            _AudioForkWebSocket(websocket, self.call_registry.record_inbound_media)
+        )
 
     def _register_call(self, start: dict[str, Any], websocket: Any) -> str:
         call_sid = start.get("callSid")
@@ -299,7 +360,37 @@ class PerCallGPTLiveProvider(GPTLiveProvider):
                 await voice_session.handle(VoiceEvent(EventKind.CLOSED, event_id=f"cleanup:{conv_id}"))
             await super()._cleanup_call(conv_id)
         finally:
-            self.call_registry.close_call(conv_id)
+            await self.call_registry.close_call_async(conv_id)
+
+
+class _AudioForkWebSocket:
+    """Intercept Twilio media frames while preserving TAC's socket surface."""
+
+    def __init__(self, websocket: Any, on_media: Callable[[str, str], bool]) -> None:
+        self._websocket = websocket
+        self._on_media = on_media
+        self._call_sid: str | None = None
+
+    async def accept(self, *args: Any, **kwargs: Any) -> Any:
+        return await self._websocket.accept(*args, **kwargs)
+
+    async def receive_json(self, *args: Any, **kwargs: Any) -> Any:
+        data = await self._websocket.receive_json(*args, **kwargs)
+        if not isinstance(data, dict):
+            return data
+        if data.get("event") == "start":
+            start = data.get("start") or {}
+            call_sid = start.get("callSid") if isinstance(start, dict) else None
+            self._call_sid = call_sid if isinstance(call_sid, str) else None
+        elif data.get("event") == "media" and self._call_sid is not None:
+            media = data.get("media") or {}
+            payload = media.get("payload") if isinstance(media, dict) else None
+            if isinstance(payload, str):
+                self._on_media(self._call_sid, payload)
+        return data
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._websocket, name)
 
 
 class PerCallGPTLiveProviderConfig(GPTLiveProviderConfig):

@@ -25,6 +25,7 @@ from app.twilio_call_context import (
     TranscriptProvider,
     TwilioCallRegistry,
 )
+from app.twilio_transcript import OpenAIRealtimeConnectionFactory
 from app.twilio_disclosure import build_disclosure_then_stream_twiml
 from app.twilio_backend_tools import PILOT_BACKEND_TOOL_NAMES
 
@@ -134,6 +135,7 @@ def create_tac_voice_application(
 
     registry = TwilioCallRegistry(
         disclosure_deadline_seconds=disclosure_deadline_seconds,
+        transcription_connection_factory=OpenAIRealtimeConnectionFactory(openai_api_key),
         clock=clock,
     )
     response_tools = [

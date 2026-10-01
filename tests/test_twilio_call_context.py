@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import importlib.metadata
 import json
 import unittest
@@ -19,6 +20,7 @@ from tac.models.voice import TwiMLRequest
 from tac.tools import TACTool
 
 from app.twilio_call_context import (
+    _AudioForkWebSocket,
     PerCallGPTLiveProvider,
     PerCallGPTLiveProviderConfig,
     TwilioCallRegistry,
@@ -58,6 +60,85 @@ def make_provider(
 class TwilioPerCallContextTests(unittest.IsolatedAsyncioTestCase):
     async def test_provider_private_dispatch_seam_matches_pinned_sdk(self) -> None:
         self.assertEqual(importlib.metadata.version("twilio-agent-connect"), "2.5.0")
+
+    async def test_audio_fork_queues_media_for_the_sid_from_start_event(self) -> None:
+        class Socket:
+            def __init__(self) -> None:
+                self.events = [
+                    {"event": "start", "start": {"callSid": "CA-audio-fork"}},
+                    {"event": "media", "media": {"payload": "cGF5bG9hZA=="}},
+                ]
+            async def receive_json(self):
+                return self.events.pop(0)
+        recorded: list[tuple[str, str]] = []
+        proxy = _AudioForkWebSocket(
+            Socket(), lambda sid, payload: recorded.append((sid, payload)) or True
+        )
+        await proxy.receive_json()
+        event = await proxy.receive_json()
+        self.assertEqual(event["event"], "media")
+        self.assertEqual(recorded, [("CA-audio-fork", "cGF5bG9hZA==")])
+
+    async def test_registry_uses_completed_sidecar_transcript_and_invalidates_on_new_turn(self) -> None:
+        class Manager:
+            async def __aenter__(self):
+                return self.connection
+            async def __aexit__(self, *_args):
+                return None
+            def __init__(self):
+                self.events = asyncio.Queue()
+                self.sent = []
+                self.connection = self
+            def __aiter__(self):
+                return self
+            async def __anext__(self):
+                event = await self.events.get()
+                if event is None:
+                    raise StopAsyncIteration
+                return event
+            async def send(self, event):
+                self.sent.append(event)
+            async def emit(self, event):
+                await self.events.put(event)
+        manager = Manager()
+        registry = TwilioCallRegistry(
+            transcription_connection_factory=lambda _sid: manager
+        )
+        backend = BackendProbe("CA-transcript")
+        request = TwiMLRequest.from_form({"CallSid": "CA-transcript", "From": "+447700900000"})
+        registry.register_from_twiml(request, backend, lambda _sid: "untrusted fallback")
+        registry.mark_started("CA-transcript")
+        sidecar = registry._calls["CA-transcript"].transcript_sidecar
+        assert sidecar is not None
+        await manager.emit({
+            "type": "session.updated",
+            "session": {
+                "type": "transcription",
+                "audio": {
+                    "input": {
+                        "format": {"type": "audio/pcmu"},
+                        "transcription": {"model": "gpt-transcribe"},
+                        "turn_detection": {"type": "server_vad"},
+                    }
+                },
+            },
+        })
+        for event in (
+            {"type": "input_audio_buffer.speech_started"},
+            {"type": "input_audio_buffer.speech_stopped"},
+            {"type": "input_audio_buffer.committed", "item_id": "item-1"},
+            {
+                "type": "conversation.item.input_audio_transcription.completed",
+                "event_id": "event-1", "item_id": "item-1", "transcript": "confirmed source text",
+            },
+        ):
+            await manager.emit(event)
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        self.assertEqual(registry.latest_completed_utterance("CA-transcript"), "confirmed source text")
+        registry._clear_completed_utterance("CA-transcript")
+        self.assertIsNone(registry.latest_completed_utterance("CA-transcript"))
+        await registry.close_call_async("CA-transcript")
 
     async def test_provider_config_rejects_process_global_executable_tools(self) -> None:
         registry = TwilioCallRegistry()
