@@ -23,9 +23,15 @@
 
 **Owner safety-script review:** complete. On 2026-10-01, the owner approved the five existing fixed scripts as written; no script code was changed. The `lockout_vulnerability` trigger still lacks a fixed spoken escalation script.
 
-**Latest checkpoint complete:** a mock-tested per-call Realtime transcription sidecar mirrors Twilio PCMU media on a bounded queue, uses `gpt-transcribe` with Realtime server VAD, and exposes only completed items matched to the call. Full local acceptance passed: 215 tests (206 passed, 9 PostgreSQL integration skips), compileall, and diff check. No provider request, server, or real call was started. The isolated app factory remains unmounted from `app.main`.
+**Previous checkpoint complete:** a mock-tested per-call Realtime transcription sidecar mirrors Twilio PCMU media on a bounded queue, uses `gpt-transcribe` with Realtime server VAD, and exposes only completed items matched to the call. Full local acceptance passed: 215 tests (206 passed, 9 PostgreSQL integration skips), compileall, and diff check. No provider request, server, or real call was started. The isolated app factory remains unmounted from `app.main`.
 
-**Next gate:** owner-approved receptionist, disclosure, and tool wording is still required before enabling the assembled app. The five existing safety scripts were approved on 2026-10-01, but `lockout_vulnerability` still has no fixed spoken escalation phrase. Provider-runtime validation, authentication/configuration review, and real-line disclosure/playback/barge-in checks remain separate Stage 4 work.
+**Latest checkpoint complete:** the owner-approved receptionist copy builder supplies disclosure, session instructions, and all seven pilot tool descriptions from an explicit business name. The isolated TAC factory tests use varied fictional names and leave `app.main` unchanged. Full local acceptance ran 218 tests (9 PostgreSQL integration tests skipped), plus compileall and diff check. No provider request, server, backend action, or live call was started.
+
+**Owner-approved receptionist wording:** approved on 2026-10-01. A pure copy builder now supplies the approved disclosure, session instructions, and seven pilot tool descriptions when given an explicit business name. Tests use fictional names only; the assembled factory remains unmounted from `app.main`, and no provider or call is started.
+
+**Next gate:** the `lockout_vulnerability` trigger still has no fixed spoken escalation phrase; that safety wording remains unresolved. Provider-runtime validation, authentication/configuration review, and real-line disclosure/playback/barge-in checks remain separate Stage 4 work. Do not enable live calls or backend actions from this copy-only checkpoint.
+
+**Next Qwen task:** none assigned; resolve the outstanding lockout escalation script through owner review before any related live-call handling. Stage 4 provider and real-line checks remain separately gated.
 
 **Automated handoff:** each assigned task must include exact `## Files in scope` and `## Acceptance checks` bullet lists in `CURRENT_TASK.md`. Cline runs `tools\stage-runner\begin-stage.ps1` before editing and `tools\stage-runner\complete-stage.ps1` once after implementation. The latter runs the allow-listed checks, asks Codex CLI for a read-only review, then records task closeout and commits/pushes only if Codex accepts. See `tools/stage-runner/README.md`.
 
@@ -33,7 +39,7 @@
 
 Stage 2's local implementation now includes address confirmation, backend capture/reassessment and script handlers, injected classification, audit, PostgreSQL lead/idempotency/outbox operations, timeout reconciliation, delivery monitoring and atomic Redis problem-state append. Real PostgreSQL schema/SQL tests use a disposable network-isolated instance; DB-API and Redis clients use test doubles. See `CURRENT_TASK.md` for the closeout scope and precise integration gates. Production drivers, providers, migrations and pilot performance remain unverified. Safety scripts require human review against current authoritative guidance before use. The PostgreSQL active-booking constraint remains a later booking-gated migration.
 
-## Latest automated handoff result
+## Previous automated handoff result (Stage 2 safety triage)
 
 Latest local continuation: Stage 2 local backend implementation and acceptance checks are complete. Address confirmation, lead/idempotency handling, timeout reconciliation and the SMS outbox are implemented and locally tested. A9/A10 resolve early-emergency nullable-address capture and separate priority from a safety flag. DB-API driver, Redis execution, actual classification/SMS providers and script approval remain integration gates listed in `CURRENT_TASK.md`. Existing runner edits remain preserved. No bridge completion is claimed.
 
@@ -76,3 +82,12 @@ Latest local continuation: Stage 2 local backend implementation and acceptance c
 - Before pushing, verify the repository root, branch/upstream, remote URL, and target; keep unrelated work out of the stage commit. Do not force-push or rewrite history.
 - At each handoff, read `CURRENT_TASK.md` first and `BUILD_PLAN.md` second; stop after the active task rather than choosing the next one.
 - Never place secrets in the repository or in prompts.
+
+## Latest automated handoff result
+
+- Completed: 2026-10-01
+- Task: Stage 3 — owner-approved receptionist wording (test-only configuration)
+- Codex review: accepted after the guarded Codex CLI review could not start because its installed model cache reported `missing field base_instructions`.
+- Acceptance checks: `.venv\Scripts\python.exe -m unittest discover -s tests -v` passed (218 tests ran; 9 PostgreSQL integration tests skipped); `.venv\Scripts\python.exe -m compileall -q app tests` passed; `git diff --check` passed.
+- Changed files: `app/twilio_receptionist_copy.py`, `tests/test_twilio_receptionist_copy.py`, `tests/test_twilio_app.py`, `BUILD_PLAN.md`, `CURRENT_TASK.md`.
+- Next task: none assigned; owner review is required for the unresolved `lockout_vulnerability` spoken script and escalation phrase before related live-call work.

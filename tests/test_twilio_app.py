@@ -14,6 +14,7 @@ from twilio.request_validator import RequestValidator
 from app.main import app as main_app
 from app.twilio_app import create_tac_voice_application
 from app.twilio_backend_tools import PILOT_BACKEND_TOOL_NAMES
+from app.twilio_receptionist_copy import build_receptionist_copy
 from tests.test_twilio_call_context import BackendProbe
 
 
@@ -28,14 +29,15 @@ def make_tac() -> TAC:
     ))
 
 
-def make_application(*, clock=lambda: 0.0):
+def make_application(*, business_name="Moss & Ember Heating", clock=lambda: 0.0):
+    copy = build_receptionist_copy(business_name)
     return create_tac_voice_application(
         tac=make_tac(),
         openai_api_key="test-openai-key-only",
         backend_model="gpt-5.6-mini",
-        session_instructions="test-only receptionist instructions",
-        disclosure_text="test-only automation disclosure",
-        tool_descriptions={name: f"Test-only description for {name}" for name in PILOT_BACKEND_TOOL_NAMES},
+        session_instructions=copy.session_instructions,
+        disclosure_text=copy.disclosure_text,
+        tool_descriptions=dict(copy.tool_descriptions),
         backend_factory=BackendProbe,
         transcript_provider=lambda call_sid: f"trusted words for {call_sid}",
         clock=clock,
@@ -63,7 +65,7 @@ class TwilioApplicationFactoryTests(unittest.IsolatedAsyncioTestCase):
             create_tac_voice_application(**(kwargs | {"tool_descriptions": incomplete}))
 
     async def test_signed_handler_registers_call_before_disclosure_stream_twiml(self) -> None:
-        application = make_application()
+        application = make_application(business_name="Foxglove & Finch Heating")
         request = TwiMLRequest.from_form({
             "CallSid": "CA-factory",
             "From": "+447700900001",
@@ -71,12 +73,26 @@ class TwilioApplicationFactoryTests(unittest.IsolatedAsyncioTestCase):
         xml = await application.channel.handle_incoming_call(request)
         self.assertTrue(application.registry.has_call("CA-factory"))
         self.assertLess(xml.index("<Say>"), xml.index("<Connect>"))
+        self.assertIn(
+            "This is an automated assistant for Foxglove &amp; Finch Heating.",
+            xml,
+        )
         self.assertIn("wss://voice.example.test/ws", xml)
         self.assertEqual(application.channel._provider.config.tools, [])
-        self.assertEqual(application.channel._provider.config.default_session_config["instructions"], "test-only receptionist instructions")
+        session_config = application.channel._provider.config.default_session_config
+        self.assertEqual(
+            session_config["instructions"],
+            build_receptionist_copy("Foxglove & Finch Heating").session_instructions,
+        )
+        tools = session_config["delegation"]["responses"]["tools"]
+        descriptions = {tool["name"]: tool["description"] for tool in tools}
+        self.assertEqual(
+            descriptions,
+            dict(build_receptionist_copy("Foxglove & Finch Heating").tool_descriptions),
+        )
 
     async def test_tac_http_route_rejects_unsigned_request_and_main_is_unchanged(self) -> None:
-        application = make_application()
+        application = make_application(business_name="Blue Lantern Locksmiths")
         paths = {route.path for route in application.app.routes}
         self.assertIn("/twiml", paths)
         self.assertIn("/ws", paths)
@@ -92,7 +108,9 @@ class TwilioApplicationFactoryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_stream_start_after_deadline_is_rejected_before_tac_state_creation(self) -> None:
         now = [10.0]
-        application = make_application(clock=lambda: now[0])
+        application = make_application(
+            business_name="Juniper Vale Heating", clock=lambda: now[0]
+        )
         request = TwiMLRequest.from_form({
             "CallSid": "CA-late",
             "From": "+447700900002",
@@ -112,9 +130,7 @@ class TwilioApplicationFactoryTests(unittest.IsolatedAsyncioTestCase):
             tac=make_tac(),
             openai_api_key="test-openai-key-only",
             backend_model="gpt-5.6-mini",
-            session_instructions="test-only receptionist instructions",
-            disclosure_text="test-only automation disclosure",
-            tool_descriptions={name: f"Test-only description for {name}" for name in PILOT_BACKEND_TOOL_NAMES},
+            **_copy_kwargs("Copper Kite Plumbing"),
             backend_factory=lambda call_sid: (now.__setitem__(0, now[0] + 1) or BackendProbe(call_sid)),
             transcript_provider=lambda call_sid: f"trusted words for {call_sid}",
             clock=lambda: now[0],
@@ -136,6 +152,15 @@ class TwilioApplicationFactoryTests(unittest.IsolatedAsyncioTestCase):
             application.channel._provider._register_call(
                 {"callSid": "CA-slow-backend"}, object()
             )
+
+
+def _copy_kwargs(business_name: str) -> dict[str, object]:
+    copy = build_receptionist_copy(business_name)
+    return {
+        "session_instructions": copy.session_instructions,
+        "disclosure_text": copy.disclosure_text,
+        "tool_descriptions": dict(copy.tool_descriptions),
+    }
 
 
 if __name__ == "__main__":

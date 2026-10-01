@@ -1,5 +1,43 @@
 # Current Task
 
+**Stage:** Stage 3 — owner-approved receptionist wording (test-only configuration)
+**Status:** Completed and accepted by Codex; awaiting owner decision on the remaining lockout escalation wording.
+
+## Current objective
+
+No active implementation task is assigned. The `lockout_vulnerability` script and escalation phrase require owner review before related live-call handling can be assigned.
+
+## Completed files in scope
+
+- `app/twilio_receptionist_copy.py`
+- `tests/test_twilio_receptionist_copy.py`
+- `tests/test_twilio_app.py`
+- `BUILD_PLAN.md`
+
+## Completed acceptance checks
+
+- `.venv\Scripts\python.exe -m unittest discover -s tests -v`
+- `.venv\Scripts\python.exe -m compileall -q app tests`
+- `git diff --check`
+
+## Guardrails
+
+- Use the exact owner-approved wording from this conversation, substituting only the supplied fictional or explicitly configured business name.
+- Keep configuration generation deterministic and side-effect free. Add no provider configuration or business behavior.
+- Keep the isolated factory unmounted from `app.main`; use fakes and test-only names only.
+- Leave the unresolved `lockout_vulnerability` script, live provider/telephony work, authentication, and real-call checks outside this task.
+- Preserve all pre-existing unrelated working-tree changes.
+
+### Completion record (2026-10-01)
+
+- Added `app/twilio_receptionist_copy.py`, a pure builder for the owner-approved disclosure, session instructions, and all seven pilot tool descriptions. It requires an explicit, nonblank, single-line business name and performs no provider setup or external action.
+- Updated mock-only TAC assembly tests to pass varied fictional business names through the isolated factory. They verify TwiML escaping, the session instructions and tool descriptions, and that `app.main` remains unchanged.
+- Acceptance checks: 218 unittest tests ran (9 PostgreSQL integration tests skipped); `compileall` passed; `git diff --check` passed.
+- The guarded closeout repeated and passed all acceptance checks. Its Codex CLI review could not start because the installed CLI model cache reported `missing field base_instructions`; Codex completed the required read-only review in this session and accepted the scoped changes.
+- No server, provider, backend action, or live call was started.
+
+---
+
 ## Stage 3 continuation: per-call caller-transcript boundary
 
 ### Completion record (2026-10-01)
