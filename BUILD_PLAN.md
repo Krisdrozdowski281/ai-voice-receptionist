@@ -1,6 +1,6 @@
 # UK Trades AI Receptionist — Build Plan
 
-**Status:** Stage 1 documented complete; Stage 2 local backend implementation/tests and A9/A10 fixes accepted. Stage 3 has mock-only voice, browser-media, fail-closed browser SDP endpoint, GPT-Live sideband bridge, Twilio Agent Connect GPT-Live runtime compatibility, and an integrated offline pilot rehearsal. Selected SDK 2.5.0 surface passed with fakes; no telephony or provider call is wired.
+**Status:** Stage 1 is documented complete and Stage 2 local backend implementation/tests are accepted. Stage 3 has mock-only voice and telephony-adapter checkpoints, including an integrated offline rehearsal, but remains incomplete. The isolated TAC factory is not wired into `app.main`; provider-runtime and real-line validation are still required for Stage 4. The pending lockout wording remains owner-review-only.
 **Authority:** `ARCHITECTURE.md` is binding. `HANDOVER.md` contains the business and phase requirements.
 
 ## Five approved build stages
@@ -17,7 +17,9 @@
 
 ### Stage 2 — Build the backend contract and tests
 
-**Progress:** all 14 normative clause-7 tool names, enums and response envelopes are preserved; A9 deliberately permits required-nullable unresolved lead address fields. The health-only FastAPI shell still exposes only `/health`. Pure postcode, safety and address-confirmation helpers, backend capture/reassessment, audited bounded dispatch, injected classification, Redis problem-state and PostgreSQL lead/outbox adapters are implemented. The final suite passes 117 tests, including nine tests against an isolated PostgreSQL engine. The unapplied schema proposal covers lead payloads, action-key uniqueness, outbox leases/delivery state, audit and retention metadata. Pricing/booking/provider tools remain unavailable. No live migration or provider integration is enabled.
+**Stage 2 progress:** all 14 normative clause-7 tool names, enums and response envelopes are preserved; A9 deliberately permits required-nullable unresolved lead address fields. The FastAPI app exposes `/health` and a `/browser/session` route that fails closed without configured authentication and provider integrations. Pure postcode, safety and address-confirmation helpers, backend capture/reassessment, audited bounded dispatch, injected classification, Redis problem-state and PostgreSQL lead/outbox adapters are implemented. The latest full suite ran 221 tests with 9 PostgreSQL integration tests skipped; compileall and diff checks passed.
+
+**Current Stage 3 status:** fake-tested voice/session adapters, signed inbound call context, disclosure-first TwiML, per-call transcript handling, and backend delegation are implemented. The isolated TAC factory remains unmounted from `app.main`; no live provider session or telephony connection has been verified. The five existing safety scripts are owner-approved, while the lockout proposal remains owner-review-only. Stage 4 provider-runtime, authentication/configuration, and real-line tests remain outstanding; production database integration, pricing, and booking also remain disabled or unaccepted.
 
 **Codex read order:** begin with the top of `CURRENT_TASK.md` and current Git state, then use this `BUILD_PLAN.md` for stage scope. Consult relevant `ARCHITECTURE.md` clauses as binding constraints and `HANDOVER.md` for business context. Historical task records do not override the active top section.
 
@@ -25,13 +27,15 @@
 
 **Previous checkpoint complete:** a mock-tested per-call Realtime transcription sidecar mirrors Twilio PCMU media on a bounded queue, uses `gpt-transcribe` with Realtime server VAD, and exposes only completed items matched to the call. Full local acceptance passed: 215 tests (206 passed, 9 PostgreSQL integration skips), compileall, and diff check. No provider request, server, or real call was started. The isolated app factory remains unmounted from `app.main`.
 
-**Latest checkpoint complete:** the owner-approved receptionist copy builder supplies disclosure, session instructions, and all seven pilot tool descriptions from an explicit business name. The isolated TAC factory tests use varied fictional names and leave `app.main` unchanged. Full local acceptance ran 218 tests (9 PostgreSQL integration tests skipped), plus compileall and diff check. No provider request, server, backend action, or live call was started.
+**Owner-approved receptionist wording checkpoint complete:** the copy builder supplies disclosure, session instructions, and all seven pilot tool descriptions from an explicit business name. The isolated TAC factory tests use varied fictional names and leave `app.main` unchanged. Full local acceptance at that checkpoint ran 218 tests (9 PostgreSQL integration tests skipped), plus compileall and diff check. No provider request, server, backend action, or live call was started.
 
 **Latest offline rehearsal checkpoint complete (2026-10-01):** `tests/test_stage3_offline_rehearsal.py` exercises signed inbound TwiML, disclosure-first XML, per-call trusted completed transcript, a later deterministic water/electrical emergency, duplicate provider tool events, backend-selected fixed safety wording, a persisted-but-unknown lead-write result, and cleanup while the write is unresolved. All provider/transcription sockets and storage are fakes. Acceptance: 219 tests ran (210 passed, 9 PostgreSQL integration tests skipped); compileall and diff check passed. No provider request, server listener, live call, pricing, or booking ran. `app.main` remains fail-closed; this is not Stage 3 or provider-bridge completion.
 
 **Independent offline transcript-authority check complete (2026-10-01):** the rehearsal now injects a conflicting GPT-Live caller delta and verifies that it remains advisory/incomplete while backend capture uses only the completed transcript item bound by the transcription sidecar. Acceptance: 219 tests ran (9 PostgreSQL integration tests skipped); compileall and diff check passed. No application code changed and no provider request or live call was made.
 
 **Offline Stage 3 error-boundary check complete (2026-10-01):** while backend work is pending, the fake adapter test dispatches both an advisory transcript delta and a generic TAC error event, then confirms the session remains active and delivers its current result once. Inspection of pinned TAC 2.5.0 confirms its base handler only logs generic errors. Acceptance: 219 tests ran (9 PostgreSQL integration tests skipped); compileall and diff check passed. Actual full-duplex interruption remains unverified; this is not Stage 3/4 acceptance.
+
+**Latest offline hardening checkpoint complete (2026-10-01):** commit `17c0384` verifies the unapproved lockout script remains unavailable while emergency flow stops; commit `9ceaffa` verifies the transcript sidecar rejects mismatched resolved server-VAD parameters. Latest acceptance ran 221 tests (9 PostgreSQL integration tests skipped), compileall, and diff check. Neither checkpoint activates the lockout wording or validates a live provider/line.
 
 **Owner-approved receptionist wording:** approved on 2026-10-01. A pure copy builder now supplies the approved disclosure, session instructions, and seven pilot tool descriptions when given an explicit business name. Tests use fictional names only; the assembled factory remains unmounted from `app.main`, and no provider or call is started.
 
@@ -87,11 +91,11 @@ Latest local continuation: Stage 2 local backend implementation and acceptance c
 - Codex may choose the next bounded, offline task within the approved stage after acceptance, while preserving owner and phase gates. Do not run the guarded Cline closeout unless explicitly requested.
 - Never place secrets in the repository or in prompts.
 
-## Latest automated handoff result
+## Historical automated handoff record: receptionist wording
 
 - Completed: 2026-10-01
 - Task: Stage 3 — owner-approved receptionist wording (test-only configuration)
 - Codex review: accepted after the guarded Codex CLI review could not start because its installed model cache reported `missing field base_instructions`.
 - Acceptance checks: `.venv\Scripts\python.exe -m unittest discover -s tests -v` passed (218 tests ran; 9 PostgreSQL integration tests skipped); `.venv\Scripts\python.exe -m compileall -q app tests` passed; `git diff --check` passed.
 - Changed files: `app/twilio_receptionist_copy.py`, `tests/test_twilio_receptionist_copy.py`, `tests/test_twilio_app.py`, `BUILD_PLAN.md`, `CURRENT_TASK.md`.
-- Next gate: the offline Stage 3 rehearsal is recorded complete in `CURRENT_TASK.md`. A model-drafted `lockout_vulnerability` proposal is ready for owner review; it is not active for real calls. Provider-runtime and real-line checks remain Stage 4 gates.
+- At the time of this handoff, the next gate was the offline Stage 3 rehearsal. That rehearsal and later offline checks are recorded above and in `CURRENT_TASK.md`; the lockout proposal is still owner-review-only, and provider-runtime/real-line checks remain Stage 4 gates.

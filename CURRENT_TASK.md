@@ -50,6 +50,22 @@ Evidence: [GOV.UK police emergency guidance](https://www.gov.uk/contact-police) 
 
 ---
 
+## Selected documentation task: refresh current handoff summaries
+
+**Outcome:** Make the top-level status in `HANDOVER.md` and `BUILD_PLAN.md` agree with the current Stage 3 mock-only checkout and its remaining owner/live-runtime gates, while retaining historical completion records.
+
+**Pre-edit scope:** `HANDOVER.md`, `BUILD_PLAN.md`, and `CURRENT_TASK.md`. Update only the handoff status, last-updated date, current implementation/progress summaries, and the outdated `Latest automated handoff` label. Acceptance check: `git diff --check`.
+
+**Boundary:** Documentation only. No code, tests, runner state, integrations, safety wording, or production readiness claims change.
+
+### Completion record (2026-10-01)
+
+- Refreshed `HANDOVER.md` to identify Stage 3 as mock-only/in progress, record the current update date, and state the live provider, real-line, and lockout-review gates.
+- Corrected `BUILD_PLAN.md`'s top-level summary: its app route description and old 117-test count were stale. The current summary now records the fail-closed browser endpoint, latest 221-test result with 9 integration tests skipped, and the current Stage 3/4 boundaries. Relabeled the old receptionist-copy handoff as historical.
+- `git diff --check` passed with existing LF/CRLF normalization notices. Documentation only; no tests or application code changed.
+
+---
+
 ## Completed Codex-direct task: offline Stage 3 pilot rehearsal
 
 **Outcome:** Provide a single deterministic, local acceptance path that exercises the existing isolated voice assembly and backend lead-capture flow through fakes. This is an offline rehearsal, not a live phone bridge or pilot launch.
