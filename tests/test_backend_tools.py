@@ -278,6 +278,34 @@ class BackendTests(unittest.IsolatedAsyncioTestCase):
         result = await self.backend.invoke("get_safety_script", request)
         self.assertEqual(result, {"ok": True, "script_text": "National Gas Emergency: 0800 111 999. Do not operate electrical switches."})
 
+    async def test_pending_lockout_script_stays_unavailable_and_emergency_flow_stops(self):
+        self.backend.approved_scripts = frozenset({
+            "gas_emergency",
+            "carbon_monoxide",
+            "electrical_hazard",
+            "water_electrical",
+            "flooding",
+        })
+
+        captured = await self.backend.invoke("capture_problem", {
+            "session_id": "s",
+            "raw_text": "A child is locked inside and needs medical equipment.",
+        })
+
+        self.assertTrue(captured["safety_flag"])
+        self.assertIsNone(captured["safety_script_id"])
+        self.assertIs(self.backend.safety_status, SafetyStatus.EMERGENCY)
+        self.assertEqual(
+            await self.backend.invoke("get_safety_script", {
+                "safety_script_id": "lockout_vulnerability",
+            }),
+            {"ok": False, "reason": "unavailable"},
+        )
+        self.assertEqual(
+            await self.backend.invoke("validate_postcode", {"postcode_raw": "SW1A 1AA"}),
+            {"ok": False, "reason": "unavailable"},
+        )
+
     async def test_classifier_exception_is_sanitised(self):
         class Broken:
             async def classify(self, text):

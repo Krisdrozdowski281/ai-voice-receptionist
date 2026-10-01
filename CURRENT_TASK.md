@@ -12,6 +12,25 @@ Evidence: [GOV.UK police emergency guidance](https://www.gov.uk/contact-police) 
 
 ---
 
+## Selected offline Stage 3 task: keep pending lockout wording fail-closed
+
+**Outcome:** Prove through the local backend boundary that a vulnerable-person lockout remains an emergency while its unapproved/unconfigured spoken script stays unavailable, and that normal postcode flow remains blocked. This is a fake-only regression; it does not approve or activate the proposal above.
+
+**Pre-edit scope:** `tests/test_backend_tools.py`, `CURRENT_TASK.md`, and `BUILD_PLAN.md`. Add one deterministic backend test using the five already owner-approved script identifiers, then record the accepted evidence. No application code or approved wording changes are planned.
+
+**Required checks:** `.venv\Scripts\python.exe -m unittest discover -s tests -v`, `.venv\Scripts\python.exe -m compileall -q app tests`, and `git diff --check`.
+
+**Boundaries:** No provider, credentials, API session, server, phone call, deployment, pricing, booking, or new safety-script approval. Preserve all pre-existing unrelated changes. Keep Stage 3/4 acceptance and live-call gates unchanged.
+
+### Completion record (2026-10-01)
+
+- Added `test_pending_lockout_script_stays_unavailable_and_emergency_flow_stops` in `tests/test_backend_tools.py`. With the five owner-approved scripts configured, a vulnerable-person lockout is still classified as an emergency, has no script ID, returns `unavailable` for the pending lockout script, and blocks postcode validation.
+- No application code or safety wording changed. The lockout proposal remains owner-review-only and cannot be selected for live calls; no provider, server, or phone call was started.
+- Acceptance checks: `.venv\Scripts\python.exe -m unittest discover -s tests -v` passed (220 tests ran; 9 PostgreSQL integration tests skipped); `.venv\Scripts\python.exe -m compileall -q app tests` passed; `git diff --check` passed with the existing LF/CRLF normalization notices.
+- This is offline backend evidence only. It does not satisfy Stage 3 or Stage 4 provider-runtime and real-line gates.
+
+---
+
 ## Completed Codex-direct task: offline Stage 3 pilot rehearsal
 
 **Outcome:** Provide a single deterministic, local acceptance path that exercises the existing isolated voice assembly and backend lead-capture flow through fakes. This is an offline rehearsal, not a live phone bridge or pilot launch.
