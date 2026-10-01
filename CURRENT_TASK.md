@@ -54,7 +54,7 @@ Evidence: [GOV.UK police emergency guidance](https://www.gov.uk/contact-police) 
 
 **Outcome:** Make the top-level status in `HANDOVER.md` and `BUILD_PLAN.md` agree with the current Stage 3 mock-only checkout and its remaining owner/live-runtime gates, while retaining historical completion records.
 
-**Pre-edit scope:** `HANDOVER.md`, `BUILD_PLAN.md`, and `CURRENT_TASK.md`. Update only the handoff status, last-updated date, current implementation/progress summaries, and the outdated `Latest automated handoff` label. Acceptance check: `git diff --check`.
+**Pre-edit scope:** `HANDOVER.md`, `BUILD_PLAN.md`, and `CURRENT_TASK.md`. Update only the handoff status, last-updated date, current implementation/progress summaries, outdated `Latest automated handoff` labels, historical task labels that conflict with later completion records, and the superseded Qwen Stage 2 handoff instruction. Acceptance check: `git diff --check`.
 
 **Boundary:** Documentation only. No code, tests, runner state, integrations, safety wording, or production readiness claims change.
 
@@ -62,6 +62,8 @@ Evidence: [GOV.UK police emergency guidance](https://www.gov.uk/contact-police) 
 
 - Refreshed `HANDOVER.md` to identify Stage 3 as mock-only/in progress, record the current update date, and state the live provider, real-line, and lockout-review gates.
 - Corrected `BUILD_PLAN.md`'s top-level summary: its app route description and old 117-test count were stale. The current summary now records the fail-closed browser endpoint, latest 221-test result with 9 integration tests skipped, and the current Stage 3/4 boundaries. Relabeled the old receptionist-copy handoff as historical.
+- Corrected three old `Active task` headings and five stale `Next task` labels in `CURRENT_TASK.md`; each points to work with a later completion record.
+- Marked the former Qwen Stage 2 handoff instruction as superseded by `AGENTS.md` and relabeled its completion record as historical.
 - `git diff --check` passed with existing LF/CRLF normalization notices. Documentation only; no tests or application code changed.
 
 ---
@@ -357,7 +359,7 @@ Twilio documents `<Say>` as executing in TwiML order before `<Connect><Stream>`.
 
 ---
 
-## Active task: isolate TAC backend tools and trusted context per call
+## Completed historical task: isolate TAC backend tools and trusted context per call
 
 Use the verified `CallSid` correlation to build a mock-only per-call registry/factory for `BackendTools`, `TrustedCallContext`, and TAC tools. Verify how the selected provider dispatch can select the correct per-call tools by `conv_id`; test two concurrent calls with different session IDs, transcripts and phone numbers to prove no cross-call state or data leakage, and confirm registry cleanup on close. If TAC's global `TACTool` registry requires a narrow provider subclass/private seam, isolate and test that seam explicitly; do not mount the server or wire `app.main`.
 
@@ -401,7 +403,7 @@ Use the verified `CallSid` correlation to build a mock-only per-call registry/fa
 
 ---
 
-## Active task: route TAC tool calls through per-call VoiceSession lifecycle
+## Completed historical task: route TAC tool calls through per-call VoiceSession lifecycle
 
 Bind the existing provider-neutral `VoiceSession` to the per-call TAC dispatch path so tool execution uses its event/delegation deduplication, timeout, interruption, stale-result, and close policies. Override the narrow TAC function-call event seam only as needed. Add fake tests for duplicate function-call IDs, active/closed call state, late results, one result delivery, and sanitized failures. Keep one VoiceSession and port per registered CallSid. Do not wire `app.main`, start the server, configure prompts/webhooks, call providers, or run live calls.
 
@@ -439,7 +441,7 @@ Bind the existing provider-neutral `VoiceSession` to the per-call TAC dispatch p
 - Acceptance: 196 tests passed, 9 PostgreSQL integration tests skipped; compileall passed. Tests use local fakes only. No server, credentials, provider request, or live call was used.
 - Official event references: [GPT-Live session management](https://developers.openai.com/api/docs/guides/live-conversations) and [GPT-Live migration](https://developers.openai.com/api/docs/guides/live-migration).
 
-**Next task:** prepare a mock-only Stage 3 application assembly design for the existing fail-closed `app.main` shell: identify exact signed TwiML callback, registry creation/retirement, disclosure deadline timing, and transcript-context source seams without wiring routes or opening providers. Keep the server and live-call gate closed until the Architecture's disclosure, trusted context, safety-script review, and interruption acceptance criteria can be met. See BUILD_PLAN.md.
+**Historical next task (later completed):** prepare a mock-only Stage 3 application assembly design for the existing fail-closed `app.main` shell: identify exact signed TwiML callback, registry creation/retirement, disclosure deadline timing, and transcript-context source seams without wiring routes or opening providers. Keep the server and live-call gate closed until the Architecture's disclosure, trusted context, safety-script review, and interruption acceptance criteria can be met. See BUILD_PLAN.md.
 
 ## Completed task: map guarded TAC application assembly seams
 
@@ -475,9 +477,9 @@ Document how the existing TAC provider could be assembled around the fail-closed
 - TAC stores input transcript deltas as role/text only and does not expose event identity or completed-utterance boundaries through `get_transcript`. It cannot yet safely supply an exact latest caller utterance to `TrustedCallContext`; do not substitute model arguments or assistant transcript. A dedicated, provenance-bearing transcript seam remains a prerequisite for safe capture.
 - No application routes or runtime integration were changed. Acceptance review used TAC 2.5.0 source; 196 tests passed, 9 PostgreSQL tests skipped; compileall and diff check passed.
 
-**Next task:** implement an isolated, dependency-injected TAC app factory and fake-only route tests that keep `app.main` unchanged and fail closed when business wording, backend factory, trusted transcript source, interruption mapper, or timing policy is missing. This must not open real provider sockets or start a listening server. Provider-level interruption remains unverified and must be an explicit disabled feature.
+**Historical next task (later completed):** implement an isolated, dependency-injected TAC app factory and fake-only route tests that keep `app.main` unchanged and fail closed when business wording, backend factory, trusted transcript source, interruption mapper, or timing policy is missing. This must not open real provider sockets or start a listening server. Provider-level interruption remains unverified and must be an explicit disabled feature.
 
-## Active task: isolated TAC voice application factory
+## Completed historical task: isolated TAC voice application factory
 
 Build a separate, dependency-injected TAC/FastAPI application factory. Its signed TwiML handler must register one backend/context per CallSid before returning disclosure-first TwiML; the provider must reject stream starts past the configured disclosure deadline. Require explicit runtime instructions, allowed-tool descriptions/schemas, backend factory, trusted transcript callback, Twilio-authenticated TAC config, and deadline policy. Keep `app.main` health/browser routes unchanged. Test route authentication and assembly with local fakes only; never start a listener or connect to Twilio/OpenAI.
 
@@ -517,7 +519,7 @@ Build a separate, dependency-injected TAC/FastAPI application factory. Its signe
 - Acceptance: 202 tests passed, 9 PostgreSQL integration tests skipped; compileall and diff checks passed. No real credentials, server listener, provider request, or call was used.
 - The factory does not provide an approved mapper or exact transcript source. Those remain explicit required dependencies; the official event survey did not identify a generic TAC interruption event or completed caller-turn boundary. Factory construction with test dependencies is not evidence of a production-ready call path.
 
-**Next task:** implement a call-scoped caller-transcript journal fed only by GPT-Live input-transcript deltas, preserving provider event IDs and deduplicating repeats. Reject missing IDs and keep assistant transcript out. Document/test that these deltas do not mark utterance completion, so captured text remains advisory until an approved exact-utterance boundary exists. No prompt, server startup, provider call, or live call.
+**Historical next task (later completed):** implement a call-scoped caller-transcript journal fed only by GPT-Live input-transcript deltas, preserving provider event IDs and deduplicating repeats. Reject missing IDs and keep assistant transcript out. Document/test that these deltas do not mark utterance completion, so captured text remains advisory until an approved exact-utterance boundary exists. No prompt, server startup, provider call, or live call.
 
 **Status:** Completed with mock-only route and lifecycle tests.
 
@@ -530,7 +532,7 @@ Build a separate, dependency-injected TAC/FastAPI application factory. Its signe
 - Acceptance: 202 tests passed, 9 PostgreSQL tests skipped; compileall and diff check passed. No external network, real credentials, Uvicorn listener, or provider session was used.
 - Production use remains gated: no approved prompt/tool wording or real exact-transcript provider is present, and there is no currently verified interruption mapper. Tests used explicit test-only dependencies.
 
-**Next task:** build the per-call caller-transcript journal. Capture only GPT-Live input transcript delta text with its stable provider event ID, deduplicate IDs, reject malformed/missing IDs, and never include assistant transcript. Keep the journal advisory because current deltas provide no caller-utterance completion event. No prompt, server startup, provider call, or live call.
+**Historical next task (later completed):** build the per-call caller-transcript journal. Capture only GPT-Live input transcript delta text with its stable provider event ID, deduplicate IDs, reject malformed/missing IDs, and never include assistant transcript. Keep the journal advisory because current deltas provide no caller-utterance completion event. No prompt, server startup, provider call, or live call.
 
 ## Completed task: per-call GPT-Live caller transcript journal
 
@@ -568,7 +570,7 @@ Capture only `session.input_transcript.delta` fragments in the matching call bin
 - The snapshot explicitly reports `utterance_complete=False`; no consumer uses its concatenated text as `TrustedCallContext`. OpenAI documents that transcript delta delivery can be uneven and deltas have no completed-turn event. Source: [GPT-Live session management](https://developers.openai.com/api/docs/guides/live-conversations).
 - Acceptance: 204 tests passed, 9 PostgreSQL tests skipped; compileall and diff check passed. No external API, server listener, or live call was used.
 
-**Next task:** review whether `session.delegation.created.offset_ms` can safely associate caller transcript spans with a tool delegation. Use only official event documentation and local fixtures; reject any transcript fragment that straddles or follows the offset. If the source does not establish a safe association, record the gap and keep journal content advisory. No provider calls or live calls.
+**Historical next task (later completed):** review whether `session.delegation.created.offset_ms` can safely associate caller transcript spans with a tool delegation. Use only official event documentation and local fixtures; reject any transcript fragment that straddles or follows the offset. If the source does not establish a safe association, record the gap and keep journal content advisory. No provider calls or live calls.
 
 ## Completed review: GPT-Live delegation offsets and caller transcript
 
@@ -1026,11 +1028,11 @@ See `STAGE_1_PROVIDER_RESEARCH.md`.
 - At this Stage 1 closeout, normative tool schemas and their tests were not yet implemented; see the Stage 2 completion record above for the later contract-only implementation. PostgreSQL migrations and runtime safety/address/lead/SMS implementations remain outstanding.
 - Pricing, booking, telephony, credentials, and external service integrations remain disabled.
 
-## Handoff instruction
+## Historical handoff instruction (superseded)
 
-Stage 1 research and the Stage 2 milestones (contracts, health-only shell, postcode handler, fail-safe safety gate) are complete. Stage 2 as a whole remains in progress; wait for Codex to define the next bounded task before resuming Qwen work.
+This instruction belonged to the earlier Qwen Stage 2 workflow. Current work follows `AGENTS.md`: Codex is the sole active implementer, and the top of this file plus current Git state define the task. Do not resume Qwen or the retired stage runner based on this historical record.
 
-## Latest automated handoff result
+## Historical handoff result: Stage 2 safety triage
 
 - Completed: 2026-09-29
 - Task: Stage 2 — deterministic safety triage and fixed-script lookup
