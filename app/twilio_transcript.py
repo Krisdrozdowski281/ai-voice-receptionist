@@ -19,6 +19,9 @@ from typing import Any, Protocol
 
 PCMU_RATE = 8000
 TRANSCRIPTION_MODEL = "gpt-transcribe"
+VAD_THRESHOLD = 0.5
+VAD_PREFIX_PADDING_MS = 300
+VAD_SILENCE_DURATION_MS = 500
 MAX_MEDIA_PAYLOAD_BYTES = 64 * 1024
 MAX_TRACKED_TRANSCRIPT_ITEMS = 512
 TRANSCRIPTION_WEBSOCKET_URL = "wss://api.openai.com/v1/realtime?intent=transcription"
@@ -56,9 +59,9 @@ def transcription_session_update() -> dict[str, Any]:
                     "transcription": {"model": TRANSCRIPTION_MODEL},
                     "turn_detection": {
                         "type": "server_vad",
-                        "threshold": 0.5,
-                        "prefix_padding_ms": 300,
-                        "silence_duration_ms": 500,
+                        "threshold": VAD_THRESHOLD,
+                        "prefix_padding_ms": VAD_PREFIX_PADDING_MS,
+                        "silence_duration_ms": VAD_SILENCE_DURATION_MS,
                     },
                 }
             },
@@ -379,6 +382,9 @@ def _session_matches_transcription_config(session: Any) -> bool:
         and transcription.get("model") == TRANSCRIPTION_MODEL
         and isinstance(turn_detection, dict)
         and turn_detection.get("type") == "server_vad"
+        and turn_detection.get("threshold") == VAD_THRESHOLD
+        and turn_detection.get("prefix_padding_ms") == VAD_PREFIX_PADDING_MS
+        and turn_detection.get("silence_duration_ms") == VAD_SILENCE_DURATION_MS
     )
 
 

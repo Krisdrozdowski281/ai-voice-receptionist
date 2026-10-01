@@ -26,6 +26,7 @@ from app.twilio_call_context import (
     TwilioCallRegistry,
 )
 from app.twilio_backend_tools import TrustedCallContext
+from app.twilio_transcript import transcription_session_update
 
 
 class BackendProbe:
@@ -112,16 +113,7 @@ class TwilioPerCallContextTests(unittest.IsolatedAsyncioTestCase):
         assert sidecar is not None
         await manager.emit({
             "type": "session.updated",
-            "session": {
-                "type": "transcription",
-                "audio": {
-                    "input": {
-                        "format": {"type": "audio/pcmu"},
-                        "transcription": {"model": "gpt-transcribe"},
-                        "turn_detection": {"type": "server_vad"},
-                    }
-                },
-            },
+            "session": transcription_session_update()["session"],
         })
         for event in (
             {"type": "input_audio_buffer.speech_started"},

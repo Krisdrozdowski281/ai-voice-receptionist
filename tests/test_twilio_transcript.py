@@ -259,6 +259,36 @@ class TwilioTranscriptTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(sidecar.failed)
         await sidecar.close()
 
+    async def test_vad_parameter_mismatch_fails_closed_before_trusting_transcript(self) -> None:
+        mismatches = (
+            ("threshold", 0.7),
+            ("prefix_padding_ms", 299),
+            ("silence_duration_ms", 501),
+        )
+        for field, wrong_value in mismatches:
+            with self.subTest(field=field):
+                connection = FakeRealtimeConnection()
+                failures: list[str] = []
+                completed: list[CallerTranscriptTurn] = []
+                sidecar = CallerTranscriptSidecar(
+                    f"CA-wrong-vad-{field}",
+                    lambda _sid: FakeManager(connection),
+                    on_turn_started=lambda _turn: None,
+                    on_turn_completed=completed.append,
+                    on_failed=failures.append,
+                )
+                sidecar.start()
+                session = transcription_session_update()["session"]
+                session["audio"]["input"]["turn_detection"][field] = wrong_value
+                await connection.emit({"type": "session.updated", "session": session})
+                assert sidecar._task is not None
+                await sidecar._task
+
+                self.assertTrue(sidecar.failed)
+                self.assertEqual(failures, ["transcription_session_unavailable"])
+                self.assertEqual(completed, [])
+                await sidecar.close()
+
     async def test_unexpected_socket_close_invalidates_previous_transcript(self) -> None:
         connection = FakeRealtimeConnection()
         failures: list[str] = []

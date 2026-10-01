@@ -31,6 +31,25 @@ Evidence: [GOV.UK police emergency guidance](https://www.gov.uk/contact-police) 
 
 ---
 
+## Selected offline Stage 3 task: verify acknowledged transcript VAD settings
+
+**Outcome:** Make the transcript sidecar trust turns only when the resolved Realtime transcription session matches the exact PCMU, transcription-model, and server-VAD settings it requested. The OpenAI VAD guide documents `threshold`, `prefix_padding_ms`, and `silence_duration_ms`; the WebSocket guide states a successful update returns the resolved session configuration.
+
+**Pre-edit scope:** `app/twilio_transcript.py`, `tests/test_twilio_transcript.py`, `tests/test_twilio_call_context.py`, `CURRENT_TASK.md`, and `BUILD_PLAN.md`. Add exact matching for the three configured VAD values, fake-only mismatch tests, and update the affected existing fake acknowledgment fixture. Record these source URLs: [Realtime VAD](https://developers.openai.com/api/docs/guides/realtime-vad), [Realtime WebSockets](https://developers.openai.com/api/docs/guides/voice-websockets).
+
+**Required checks:** `.venv\Scripts\python.exe -m unittest discover -s tests -v`, `.venv\Scripts\python.exe -m compileall -q app tests`, and `git diff --check`.
+
+**Boundaries:** No provider request, credentials, API session, server, phone call, deployment, pricing, booking, or safety-script activation. Preserve unrelated work. This change cannot establish provider-runtime or real-line acceptance.
+
+### Completion record (2026-10-01)
+
+- `CallerTranscriptSidecar` now requires the resolved session acknowledgment to match the requested PCMU format, `gpt-transcribe` model, server VAD type, and all three configured VAD parameters before accepting transcript turns.
+- Added fake-only rejection tests for mismatched threshold, prefix padding, and silence duration. Updated the affected call-context fixture to use the canonical requested session configuration.
+- Acceptance checks: `.venv\Scripts\python.exe -m unittest discover -s tests -v` passed (221 tests ran; 9 PostgreSQL integration tests skipped); `.venv\Scripts\python.exe -m compileall -q app tests` passed; `git diff --check` passed with existing LF/CRLF normalization notices.
+- No provider request, server listener, live call, or safety-script activation occurred. The stricter acknowledgment is offline fail-closed behavior, not evidence of provider-runtime or real-line acceptance.
+
+---
+
 ## Completed Codex-direct task: offline Stage 3 pilot rehearsal
 
 **Outcome:** Provide a single deterministic, local acceptance path that exercises the existing isolated voice assembly and backend lead-capture flow through fakes. This is an offline rehearsal, not a live phone bridge or pilot launch.
