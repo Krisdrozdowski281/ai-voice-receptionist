@@ -116,7 +116,7 @@ class TwilioCallEventTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(voice_session.state, SessionState.CLOSED)
         self.assertEqual(sent, [])
 
-    async def test_caller_transcript_delta_is_not_treated_as_interruption(self) -> None:
+    async def test_transcript_delta_and_generic_error_are_not_interruption(self) -> None:
         registry = TwilioCallRegistry()
         backend = BackendProbe("CA-interrupt")
         registry.register("CA-interrupt", backend, lambda: TrustedCallContext(
@@ -150,6 +150,13 @@ class TwilioCallEventTests(unittest.IsolatedAsyncioTestCase):
                     "end_ms": 100,
                 },
             )
+            await provider._dispatch_model_event(
+                "CA-interrupt", SimpleNamespace(metadata={}),
+                {"type": "error", "error": {"type": "test_error"}},
+            )
+            voice_session = registry.get_voice_session("CA-interrupt")
+            assert voice_session is not None
+            self.assertEqual(voice_session.state, SessionState.ACTIVE)
             release.set()
             await task
         self.assertEqual([event["type"] for event in sent], ["response.item.create", "response.create"])

@@ -31,6 +31,8 @@
 
 **Independent offline transcript-authority check complete (2026-10-01):** the rehearsal now injects a conflicting GPT-Live caller delta and verifies that it remains advisory/incomplete while backend capture uses only the completed transcript item bound by the transcription sidecar. Acceptance: 219 tests ran (9 PostgreSQL integration tests skipped); compileall and diff check passed. No application code changed and no provider request or live call was made.
 
+**Offline Stage 3 error-boundary check complete (2026-10-01):** while backend work is pending, the fake adapter test dispatches both an advisory transcript delta and a generic TAC error event, then confirms the session remains active and delivers its current result once. Inspection of pinned TAC 2.5.0 confirms its base handler only logs generic errors. Acceptance: 219 tests ran (9 PostgreSQL integration tests skipped); compileall and diff check passed. Actual full-duplex interruption remains unverified; this is not Stage 3/4 acceptance.
+
 **Owner-approved receptionist wording:** approved on 2026-10-01. A pure copy builder now supplies the approved disclosure, session instructions, and seven pilot tool descriptions when given an explicit business name. Tests use fictional names only; the assembled factory remains unmounted from `app.main`, and no provider or call is started.
 
 **Remaining gates:** the drafted `lockout_vulnerability` line and route remain owner-review-only; do not enable related call handling before approval. Provider-runtime validation, authentication/configuration review, and real-line disclosure/playback/barge-in checks remain separate Stage 4 work. Do not enable live calls or backend actions based on fake-only rehearsal evidence.

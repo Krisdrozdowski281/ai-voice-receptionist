@@ -55,6 +55,21 @@ Evidence: [GOV.UK police emergency guidance](https://www.gov.uk/contact-police) 
 - Acceptance checks: `.venv\Scripts\python.exe -m unittest discover -s tests -v` passed (219 tests ran; 9 PostgreSQL integration tests skipped); `.venv\Scripts\python.exe -m compileall -q app tests` passed; `git diff --check` passed, with Git reporting LF/CRLF normalization notices for modified text files.
 - This adds offline confidence only. Provider-runtime, Stage 4 real-line checks, and owner review of the drafted lockout branch remain gates.
 
+## Completed Codex-direct task: generic provider-error boundary
+
+**Outcome:** Extend the in-flight tool regression test to prove that a generic TAC `error` event, like an advisory transcript delta, is not misclassified as a user interruption and does not suppress an otherwise current tool result.
+
+**Pre-edit scope:** `tests/test_twilio_call_events.py`, `CURRENT_TASK.md`, and `BUILD_PLAN.md`. Existing provider-neutral interruption behavior remains unchanged; no provider-level interruption mapper will be invented. Required checks: `.venv\Scripts\python.exe -m unittest discover -s tests -v`, `.venv\Scripts\python.exe -m compileall -q app tests`, and `git diff --check`.
+
+**Boundary:** Fake events and the pinned local TAC implementation only. This does not verify real audio interruption, provider runtime, or Stage 4 readiness. Keep live calls and the lockout branch disabled.
+
+### Completion record (2026-10-01)
+
+- Extended `test_transcript_delta_and_generic_error_are_not_interruption` in `tests/test_twilio_call_events.py`. With backend work pending, the test dispatches both a caller transcript delta and a generic TAC `error`; the per-call session remains active and the pending result is delivered once.
+- Local `twilio-agent-connect==2.5.0` source inspection confirmed its base dispatcher logs generic errors without treating them as interruption. No application code or interruption mapper changed.
+- Acceptance checks: `.venv\Scripts\python.exe -m unittest discover -s tests -v` passed (219 tests ran; 9 PostgreSQL integration tests skipped); `.venv\Scripts\python.exe -m compileall -q app tests` passed; `git diff --check` passed, with Git reporting LF/CRLF normalization notices for modified text files.
+- This protects against false interruption inference only. Actual full-duplex interruption and audio behavior remain unverified runtime/real-line gates; Stage 3 and Stage 4 are not declared complete.
+
 ---
 
 **Stage:** Stage 3 — owner-approved receptionist wording (test-only configuration)
