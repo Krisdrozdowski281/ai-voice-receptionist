@@ -70,6 +70,17 @@ Evidence: [GOV.UK police emergency guidance](https://www.gov.uk/contact-police) 
 - Acceptance checks: `.venv\Scripts\python.exe -m unittest discover -s tests -v` passed (219 tests ran; 9 PostgreSQL integration tests skipped); `.venv\Scripts\python.exe -m compileall -q app tests` passed; `git diff --check` passed, with Git reporting LF/CRLF normalization notices for modified text files.
 - This protects against false interruption inference only. Actual full-duplex interruption and audio behavior remain unverified runtime/real-line gates; Stage 3 and Stage 4 are not declared complete.
 
+## Completed Codex-direct task: reconcile current Stage 3 gate summary
+
+**Outcome:** Make the current `Remaining Stage 3 gates` summary agree with the accepted owner-approved receptionist wording checkpoint recorded above and in `BUILD_PLAN.md`, while retaining all unresolved lockout and live-runtime gates.
+
+**Pre-edit scope:** `CURRENT_TASK.md` only. This is a documentation-only correction; acceptance check: `git diff --check`.
+
+### Completion record (2026-10-01)
+
+- Updated the remaining-gates summary to record that receptionist, disclosure, and tool wording is already owner-approved, while keeping the lockout proposal, provider-runtime, and real-line checks pending.
+- Documentation-only. `git diff --check` passed; no code or tests changed.
+
 ---
 
 **Stage:** Stage 3 — owner-approved receptionist wording (test-only configuration)
@@ -123,7 +134,7 @@ The owner-approved wording checkpoint and the offline Stage 3 pilot rehearsal ar
 ### Remaining Stage 3 gates
 
 - **Safety-script review completed by owner on 2026-10-01:** the five existing fixed scripts are approved as written; see `SAFETY_SCRIPT_REVIEW.md`. No code wording changed. The `lockout_vulnerability` trigger still has no fixed spoken script or approved escalation phrase.
-- Owner-approved receptionist, disclosure, and tool wording is still required before enabling the assembled app.
+- Owner-approved receptionist, disclosure, and tool wording are complete; the isolated factory remains unmounted from `app.main` and backend actions/live calls remain disabled pending the other gates.
 - The isolated factory remains unmounted from `app.main`; no backend actions or live calls are enabled. The sidecar API/event path is mock-tested, not provider-runtime validated.
 - GPT-Live transcript deltas remain advisory only; do not infer a turn boundary from them, their timing, event gaps, or delegation offsets. Real-line playback and interruption behavior remain Stage 4 checks.
 
