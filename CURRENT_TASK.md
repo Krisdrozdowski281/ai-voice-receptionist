@@ -1,5 +1,24 @@
 # Current Task
 
+## Selected offline Stage 3 task: bypass classification after emergency latch
+
+**Outcome:** Once the per-call backend has latched `emergency`, later `capture_problem` and `reassess_safety` turns append the caller's raw text and retain the selected emergency script without calling the assessor. This keeps follow-up emergency handling immediate and independent of classifier availability.
+
+**Pre-edit scope:** `app/backend_tools.py`, `tests/test_backend_tools.py`, `CURRENT_TASK.md`, and `BUILD_PLAN.md`. Short-circuit assessor calls only after an emergency has already been selected; preserve the existing emergency status, script, category, utterance journal, audit, and tool response behavior. Add failure-path tests with a forbidden assessor for later capture and reassessment.
+
+**Required checks:** `.venv\Scripts\python.exe -m unittest discover -s tests -v`, `.venv\Scripts\python.exe -m compileall -q app tests`, and `git diff --check`.
+
+**Boundaries:** No new triage wording or trigger, provider request, credentials, server, phone call, transfer, deployment, pricing, booking, or phase-gate change. Preserve all unrelated working-tree changes.
+
+### Completion record (2026-10-02)
+
+- Once emergency status is latched, later `capture_problem` and `reassess_safety` calls now append the new caller text while retaining the emergency classification and script without invoking the assessor.
+- Added failure-path regressions that replace the assessor with one that raises after the emergency is established; both later capture and reassessment still succeed and preserve the selected emergency script.
+- Checks: `.venv\Scripts\python.exe -m unittest discover -s tests -v` passed (225 tests ran; 9 PostgreSQL integration tests skipped); `.venv\Scripts\python.exe -m compileall -q app tests` passed; `git diff --check` passed with existing LF/CRLF normalization notices.
+- Offline behavior only. Provider-runtime and real-line gates remain open.
+
+---
+
 ## Selected offline Stage 3 task: preserve emergency urgency on leads
 
 **Outcome:** When backend safety triage has reached `emergency`, persist `urgency=emergency` on the lead even if the voice payload proposes `routine`, `urgent`, or `unknown`. Keep the existing priority-only rule and the clause-7 payload shape.

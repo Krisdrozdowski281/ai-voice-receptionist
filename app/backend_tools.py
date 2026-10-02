@@ -193,10 +193,15 @@ class BackendTools:
             if request.session_id != self.session_id:
                 return ToolFailure(reason=FailureReason.INVALID_INPUT)
             was_emergency = self.safety_status is SafetyStatus.EMERGENCY
-            classified, script_id = await self._classify(request.raw_text)
             if was_emergency:
-                classified = classified.model_copy(update={"safety_status": SafetyStatus.EMERGENCY})
+                classified = Classification(
+                    category=self.problem_category,
+                    subcategory=self.problem_subcategory,
+                    safety_status=SafetyStatus.EMERGENCY,
+                )
                 script_id = self.safety_script_id
+            else:
+                classified, script_id = await self._classify(request.raw_text)
             problem_id = self.problem_id or str(uuid4())
             if self.problem_id is None:
                 self.utterances = (request.raw_text,)
@@ -229,10 +234,11 @@ class BackendTools:
                 return ToolFailure(reason=FailureReason.NOT_FOUND)
             if previous.session_id != self.session_id:
                 return ToolFailure(reason=FailureReason.NOT_FOUND)
-            classified, script_id = await self._classify(request.new_utterance)
-            status = classified.safety_status
             if previous.status is SafetyStatus.EMERGENCY:
                 status, script_id = previous.status, previous.script_id
+            else:
+                classified, script_id = await self._classify(request.new_utterance)
+                status = classified.safety_status
             updated = await self.problems.append(request.problem_id, request.new_utterance, status, script_id,
                                                  priority=self.priority or previous.priority)
             if updated is None:

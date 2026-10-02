@@ -29,6 +29,8 @@
 
 **Offline emergency lead urgency checkpoint (2026-10-02):** when backend triage has marked a call `emergency`, `create_lead` now stores `urgency=emergency` despite a lower urgency in the voice payload. The safe priority and unknown-assessment cases retain their existing behavior. Acceptance: 225 tests ran (9 PostgreSQL integration tests skipped); compileall and diff check passed. No provider or live-line behavior is claimed.
 
+**Offline latched-emergency continuation checkpoint (2026-10-02):** later capture and reassessment turns now append caller text without calling the classifier once the per-call backend has latched an emergency. Tests use an assessor that raises if called and verify the fixed emergency script remains selected. Acceptance: 225 tests ran (9 PostgreSQL integration tests skipped); compileall and diff check passed. This does not verify provider or real-line timing.
+
 **Codex read order:** begin with the top of `CURRENT_TASK.md` and current Git state, then use this `BUILD_PLAN.md` for stage scope. Consult relevant `ARCHITECTURE.md` clauses as binding constraints and `HANDOVER.md` for business context. Historical task records do not override the active top section.
 
 **Owner safety-script review:** complete. The owner approved the five existing fixed scripts as written on 2026-10-01 and the exact `lockout_vulnerability` phrase and urgent transfer/callback route on 2026-10-02. The phrase is returned only when backend triage selects `lockout_vulnerability` and that ID is included in the per-call allow-list. This approval does not satisfy provider-runtime or real-line gates.

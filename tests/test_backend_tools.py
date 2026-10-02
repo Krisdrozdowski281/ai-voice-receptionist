@@ -233,6 +233,10 @@ class BackendTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_new_capture_cannot_erase_emergency_script(self):
         await self.backend.invoke("capture_problem", {"session_id": "s", "raw_text": "I smell gas"})
+        class Forbidden:
+            async def classify(self, _text):
+                raise AssertionError("latched emergency must not call the assessor")
+        self.backend.assessor = Forbidden()
         result = await self.backend.invoke("capture_problem", {"session_id": "s", "raw_text": "tap drips"})
         self.assertTrue(result["safety_flag"])
         self.assertEqual(result["safety_script_id"], "gas_emergency")
@@ -275,6 +279,10 @@ class BackendTests(unittest.IsolatedAsyncioTestCase):
         result = await self.backend.invoke("capture_problem", {"session_id": "s", "raw_text": "tap drips"})
         key = result["problem_id"]
         later = await self.backend.invoke("reassess_safety", {"problem_id": key, "new_utterance": "I smell gas"})
+        class Forbidden:
+            async def classify(self, _text):
+                raise AssertionError("latched emergency must not call the assessor")
+        self.backend.assessor = Forbidden()
         corrected = await self.backend.invoke("reassess_safety", {"problem_id": key, "new_utterance": "Actually only a tap"})
         self.assertTrue(later["safety_flag"])
         self.assertTrue(corrected["safety_flag"])
