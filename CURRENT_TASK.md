@@ -1,5 +1,22 @@
 # Current Task
 
+## Selected documentation task: reconcile lockout approval status
+
+**Outcome:** Make current Stage 3 summaries agree with the 2026-10-02 owner approval and implementation of `lockout_vulnerability`, while retaining the per-call allow-list and all Stage 3/4 live-runtime gates.
+
+**Pre-edit scope:** `CURRENT_TASK.md`, `BUILD_PLAN.md`, and `SAFETY_SCRIPT_REVIEW.md`. Update the current status summary, the current remaining-gates wording, and the review document's heading/status so they no longer describe the approved script as pending review. Preserve dated historical records. Documentation only.
+
+**Required check:** `git diff --check`.
+
+**Boundaries:** No application code, tests, provider configuration, live call, transfer activation, or Stage 3/4 gate change. Preserve all pre-existing unrelated working-tree changes.
+
+### Completion record (2026-10-02)
+
+- Updated the current Stage 3 handoff summary and remaining-gates wording to reflect the approved `lockout_vulnerability` phrase, explicit per-call allow-list requirement, and unconfigured live transfer. Marked the older wording objective as historical and updated the safety-script review heading and decision column.
+- `git diff --check` passed. Documentation only; no tests or application code changed. Stage 3/4 runtime and real-line gates remain open.
+
+---
+
 ## Owner-approved lockout safety wording — offline implementation task
 
 On 2026-10-02, the owner approved the following exact fixed spoken text for `lockout_vulnerability`:
@@ -150,9 +167,9 @@ Evidence: [GOV.UK police emergency guidance](https://www.gov.uk/contact-police) 
 **Stage:** Stage 3 — owner-approved receptionist wording (test-only configuration)
 **Status:** Completed and accepted by Codex; awaiting owner decision on the remaining lockout escalation wording.
 
-## Current objective
+## Historical objective (superseded)
 
-The owner-approved wording checkpoint and the offline Stage 3 pilot rehearsal are complete. The unresolved `lockout_vulnerability` script and escalation phrase still require owner review before related live-call handling can be assigned. Provider-runtime and real-line validation remain separate Stage 4 gates.
+The owner-approved wording checkpoint and the offline Stage 3 pilot rehearsal are complete. At the time of this handoff, the `lockout_vulnerability` script and escalation phrase still required owner review. The owner approved the exact phrase and backend-owned urgent transfer/callback route on 2026-10-02; see the current task at the top of this file. Provider-runtime and real-line validation remain separate Stage 4 gates.
 
 ## Completed files in scope
 
@@ -197,7 +214,7 @@ The owner-approved wording checkpoint and the offline Stage 3 pilot rehearsal ar
 
 ### Remaining Stage 3 gates
 
-- **Safety-script review completed by owner on 2026-10-01:** the five existing fixed scripts are approved as written; see `SAFETY_SCRIPT_REVIEW.md`. No code wording changed. The `lockout_vulnerability` trigger still has no fixed spoken script or approved escalation phrase.
+- **Safety-script review:** the five existing fixed scripts were approved on 2026-10-01, and the exact `lockout_vulnerability` phrase and backend-owned urgent transfer/callback route were approved on 2026-10-02; see `SAFETY_SCRIPT_REVIEW.md`. The phrase remains available only through explicit per-call allow-listing. No live transfer is configured.
 - Owner-approved receptionist, disclosure, and tool wording are complete; the isolated factory remains unmounted from `app.main` and backend actions/live calls remain disabled pending the other gates.
 - The isolated factory remains unmounted from `app.main`; no backend actions or live calls are enabled. The sidecar API/event path is mock-tested, not provider-runtime validated.
 - GPT-Live transcript deltas remain advisory only; do not infer a turn boundary from them, their timing, event gaps, or delegation offsets. Real-line playback and interruption behavior remain Stage 4 checks.

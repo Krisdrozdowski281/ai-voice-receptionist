@@ -8,9 +8,9 @@
 
 This compares the fixed text in `app/safety_triage.py` with current public UK safety guidance. It does not change the scripts, decide clinical triage, replace the human review required by `ARCHITECTURE.md` clause 8.5, or authorize real calls.
 
-## Current fixed text and questions for owner review
+## Fixed text, guidance comparison, and owner decisions
 
-| Script ID | Current fixed text | Guidance comparison | Owner decision needed |
+| Script ID | Current fixed text | Guidance comparison | Owner decision / status |
 |---|---|---|---|
 | `gas_emergency` | “National Gas Emergency: 0800 111 999. Do not operate electrical switches.” | National Gas and Cadent identify 0800 111 999 and warn against electrical switches/flames. National Gas also says stop appliances, open doors/windows, leave the property, and do not return until advised. HSE says open doors/windows and shut off the gas at the meter only if known. | Does the fixed line give enough immediate action? Decide whether it should explicitly tell the caller to leave, avoid switches/flames, and wait outside; decide whether any meter instruction is appropriate for callers who may not know the valve location. |
 | `carbon_monoxide` | “National Gas Emergency: 0800 111 999. Evacuate.” | National Gas says stop and switch off appliances, open doors/windows, evacuate, call 0800 111 999, and do not re-enter until advised. NHS guidance distinguishes suspected exposure symptoms from severe symptoms requiring 999/A&E. HSE gives gas-emergency and appliance instructions for suspected CO spillage. | Does “Evacuate” clearly mean leave now and stay out? Decide whether a fixed script needs a symptoms/medical escalation branch; avoid asking the voice agent to diagnose symptoms. |
