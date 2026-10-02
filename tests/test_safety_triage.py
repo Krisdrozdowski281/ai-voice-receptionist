@@ -13,9 +13,18 @@ from app.schemas import SafetyStatus
 class SafetyTriageTests(unittest.TestCase):
     def test_later_positive_match_after_negated_match_is_not_lost(self) -> None:
         for text in ("No gas smell earlier, but gas smell now.",
-                     "No smoke from sockets, but smoke from sockets now."):
+                     "No smoke from sockets, but smoke from sockets now.",
+                     "No child is locked inside, but a vulnerable adult is locked inside now."):
             with self.subTest(text=text):
                 self.assertIs(assess_safety(text).status, SafetyStatus.EMERGENCY)
+
+    def test_negated_lockout_does_not_escalate(self) -> None:
+        for text in (
+            "There is no vulnerable adult locked inside.",
+            "No child is locked inside and no one needs medical help.",
+        ):
+            with self.subTest(text=text):
+                self.assertIs(assess_safety(text).status, SafetyStatus.SAFE)
 
     def test_architecture_water_example_is_an_emergency(self) -> None:
         result = assess_safety("water dripping through kitchen ceiling light fitting, started 2 hours ago")
@@ -89,6 +98,7 @@ class SafetyTriageTests(unittest.TestCase):
             "There is no gas smell.",
             "No smoke from the sockets.",
             "The water is not near the electrics.",
+            "There is no vulnerable adult locked inside.",
         ):
             with self.subTest(text=text):
                 self.assertIs(assess_safety(text).status, SafetyStatus.SAFE)

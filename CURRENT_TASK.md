@@ -1,5 +1,24 @@
 # Current Task
 
+## Selected offline Stage 3 task: retain positive lockout match after negation
+
+**Outcome:** Ensure a negated lockout mention does not suppress a later positive vulnerable-person lockout in the same utterance. Confirm a fully negated lockout remains non-emergency. Preserve the approved script and emergency routing.
+
+**Pre-edit scope:** `app/safety_triage.py`, `tests/test_safety_triage.py`, `CURRENT_TASK.md`, and `BUILD_PLAN.md`. Narrow the lockout matching behavior and add regression coverage for both mixed negated/positive clauses and a fully negated trigger. No change to script text or other trigger families unless required by the demonstrated failure.
+
+**Required checks:** `.venv\Scripts\python.exe -m unittest discover -s tests -v`, `.venv\Scripts\python.exe -m compileall -q app tests`, and `git diff --check`.
+
+**Boundaries:** Offline deterministic triage only. No provider request, credentials, server, phone call, transfer, deployment, pricing, booking, new trigger wording, or phase-gate change. Preserve all unrelated working-tree changes.
+
+### Completion record (2026-10-02)
+
+- Changed the two lockout trigger expressions to take the nearest qualifying lockout phrase, so an earlier negated child mention cannot consume a later positive vulnerable-adult match.
+- Added coverage for a mixed negated/positive utterance and for fully negated lockout statements. Approved wording and all other trigger families remain unchanged.
+- Checks: `.venv\Scripts\python.exe -m unittest discover -s tests -v` passed (226 tests ran; 9 PostgreSQL integration tests skipped); `.venv\Scripts\python.exe -m compileall -q app tests` passed; `git diff --check` passed with existing LF/CRLF normalization notices.
+- This is deterministic offline evidence; provider-runtime and real-line safety behavior remain unverified.
+
+---
+
 ## Selected offline Stage 3 task: bypass classification after emergency latch
 
 **Outcome:** Once the per-call backend has latched `emergency`, later `capture_problem` and `reassess_safety` turns append the caller's raw text and retain the selected emergency script without calling the assessor. This keeps follow-up emergency handling immediate and independent of classifier availability.

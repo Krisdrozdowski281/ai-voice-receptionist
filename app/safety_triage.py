@@ -98,8 +98,8 @@ _EMERGENCY_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     (
         "lockout_vulnerability",
         (
-            r"\b(?:child|children|baby|infant|disabled|vulnerable\s+adult|medical\s+need|medical\s+equipment)\b.*\b(?:locked\s+out|locked\s+inside|inside)\b",
-            r"\b(?:locked\s+out|locked\s+inside)\b.*\b(?:child|children|baby|infant|disabled|vulnerable\s+adult|medical\s+need|medical\s+equipment)\b",
+            r"\b(?:child|children|baby|infant|disabled|vulnerable\s+adult|medical\s+need|medical\s+equipment)\b.*?\b(?:locked\s+out|locked\s+inside|inside)\b",
+            r"\b(?:locked\s+out|locked\s+inside)\b.*?\b(?:child|children|baby|infant|disabled|vulnerable\s+adult|medical\s+need|medical\s+equipment)\b",
         ),
     ),
 )
