@@ -1,5 +1,23 @@
 # Current Task
 
+## Selected Stage 4 offline auth task: reject forged Twilio webhook signatures
+
+**Outcome:** Verify the explicitly composed TAC app rejects a supplied invalid `X-Twilio-Signature` on inbound `/twiml` before registering call context, while a correctly signed fake request still succeeds.
+
+**Pre-edit scope:** `tests/test_twilio_app.py`, `CURRENT_TASK.md`, and `BUILD_PLAN.md`. Extend the existing fake-only composition test with the invalid-signature case and assert no registry entry was created. No app/vendor implementation changes unless the regression demonstrates a defect; any necessary expansion must be recorded before editing.
+
+**Required checks:** `.venv\\Scripts\\python.exe -m unittest discover -s tests -v`, `.venv\\Scripts\\python.exe -m compileall -q app tests`, and `git diff --check`.
+
+**Boundaries:** Fake signature material only. No credentials, provider request/session, server listener, phone call, transfer, deployment, pricing, booking, or phase-gate change. Preserve unrelated working-tree changes.
+
+### Completion record (2026-10-02)
+
+- The composed-app regression now submits a forged `X-Twilio-Signature`, expects HTTP 403, and verifies the call registry remains empty before the correctly signed fake request succeeds.
+- Checks: `.venv\\Scripts\\python.exe -m unittest discover -s tests -v` passed (230 tests ran; 9 PostgreSQL integration tests skipped); `.venv\\Scripts\\python.exe -m compileall -q app tests` passed; `git diff --check` passed with existing LF/CRLF notices.
+- Fake signature values only. No Twilio credentials, provider runtime, server listener, or phone call used; live auth/proxy configuration remains unverified.
+
+---
+
 ## Selected Stage 4 offline security task: keep GPT-Live credentials out of config output
 
 **Outcome:** Prevent the app-owned TAC provider configuration from exposing its OpenAI API key through Pydantic `repr()` or `model_dump()`, while retaining the key for the provider adapter.

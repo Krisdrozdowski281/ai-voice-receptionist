@@ -25,6 +25,8 @@
 
 **Stage 4 offline configuration hardening (2026-10-02):** the per-call TAC configuration keeps its OpenAI key available to the provider but excludes it from Pydantic repr and serialization. Regression coverage verifies both properties. Acceptance: 230 tests ran (9 PostgreSQL integration tests skipped); compileall and diff check passed. This is local secret-output hardening only; it does not validate provider or deployment configuration.
 
+**Stage 4 offline webhook-auth regression (2026-10-02):** the composed TAC app rejects a forged inbound Twilio signature with HTTP 403 before it registers call context; the valid fake signature path still succeeds. Acceptance: 230 tests ran (9 PostgreSQL integration tests skipped); compileall and diff check passed. This does not test public proxy configuration or live Twilio delivery.
+
 **Offline backend classification checkpoint (2026-10-02):** `create_lead` now persists the category/subcategory held by the per-call backend from its latest successful classification, even when the voice payload supplies a different valid trade category. Emergency reassessment stores the backend's `other/unknown` fallback. Acceptance: 223 tests ran (9 PostgreSQL integration tests skipped); compileall and diff check passed. This does not validate the provider or a live line.
 
 **Offline safety-script selection checkpoint (2026-10-02):** backend script lookup now requires both explicit per-call allow-listing and an exact match to the script selected by current backend triage. Tests deny lookup with no selection or a different approved script. Acceptance: 224 tests ran (9 PostgreSQL integration tests skipped); compileall and diff check passed. No provider or live-line behavior is claimed.

@@ -129,6 +129,12 @@ class TwilioApplicationFactoryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(client.get("/health").status_code, 200)
             unsigned = client.post("/twiml", data=form)
             self.assertGreaterEqual(unsigned.status_code, 400)
+            forged = client.post(
+                "/twiml", data=form,
+                headers={"X-Twilio-Signature": "forged-signature"},
+            )
+            self.assertEqual(forged.status_code, 403)
+            self.assertFalse(voice_application.registry.has_call("CA-composed"))
             response = client.post(
                 "/twiml", data=form,
                 headers={"X-Twilio-Signature": signature},
