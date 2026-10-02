@@ -288,6 +288,8 @@ class Stage3OfflineRehearsalTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(saved_lead["session_id"], call_sid)
         self.assertEqual(saved_lead["caller_phone"], caller_phone)
         self.assertEqual(saved_lead["raw_problem_text"], "\n".join(backend.utterances))
+        self.assertEqual(saved_lead["problem_category"], "other")
+        self.assertEqual(saved_lead["problem_subcategory"], "unknown")
         lead_output = next(
             json.loads(event["item"]["output"])
             for event in model_socket.sent

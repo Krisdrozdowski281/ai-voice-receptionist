@@ -103,6 +103,8 @@ class BackendTools:
         self.safety_status = SafetyStatus.UNKNOWN
         self.priority = False
         self.safety_script_id: str | None = None
+        self.problem_category = ProblemCategory.OTHER
+        self.problem_subcategory = ProblemSubcategory.UNKNOWN
         self.utterances: tuple[str, ...] = ()
         self.problem_id: str | None = None
         self._lock = asyncio.Lock()
@@ -186,12 +188,11 @@ class BackendTools:
         if tool == "capture_problem":
             if request.session_id != self.session_id:
                 return ToolFailure(reason=FailureReason.INVALID_INPUT)
+            was_emergency = self.safety_status is SafetyStatus.EMERGENCY
             classified, script_id = await self._classify(request.raw_text)
-            if self.safety_status is SafetyStatus.EMERGENCY:
+            if was_emergency:
                 classified = classified.model_copy(update={"safety_status": SafetyStatus.EMERGENCY})
                 script_id = self.safety_script_id
-            self.safety_status = classified.safety_status
-            self.safety_script_id = script_id
             problem_id = self.problem_id or str(uuid4())
             if self.problem_id is None:
                 self.utterances = (request.raw_text,)
@@ -199,16 +200,23 @@ class BackendTools:
                     request.session_id, self.utterances, classified.safety_status, script_id, self.priority,
                 ))
                 self.problem_id = problem_id
+                status = classified.safety_status
             else:
                 updated = await self.problems.append(problem_id, request.raw_text, classified.safety_status, script_id,
                                                      priority=self.priority)
                 if updated is None:
                     return ToolFailure(reason=FailureReason.NOT_FOUND)
                 self.utterances = updated.utterances
+                status, script_id = updated.status, updated.script_id
+            self.safety_status = status
+            self.safety_script_id = script_id
+            if not was_emergency:
+                self.problem_category = classified.category
+                self.problem_subcategory = classified.subcategory
             return CaptureProblemResult(
                 problem_id=problem_id, raw_text=request.raw_text,
-                category=classified.category, subcategory=classified.subcategory,
-                safety_flag=requires_safety_escalation(classified.safety_status),
+                category=self.problem_category, subcategory=self.problem_subcategory,
+                safety_flag=requires_safety_escalation(status),
                 safety_script_id=script_id,
             )
         if tool == "reassess_safety":
@@ -230,6 +238,9 @@ class BackendTools:
             self.safety_script_id = updated.script_id
             self.utterances = updated.utterances
             self.problem_id = request.problem_id
+            if previous.status is not SafetyStatus.EMERGENCY:
+                self.problem_category = classified.category
+                self.problem_subcategory = classified.subcategory
             return ReassessSafetyResult(
                 safety_flag=requires_safety_escalation(updated.status), safety_script_id=updated.script_id,
             )
@@ -246,9 +257,15 @@ class BackendTools:
                              request.payload.caller_phone)
             if not all(text.strip() for text in required_text):
                 return ToolFailure(reason=FailureReason.INVALID_INPUT)
+            # Classification is backend-owned; the voice payload cannot change it.
+            payload = request.payload.model_copy(update={
+                "problem_category": self.problem_category,
+                "problem_subcategory": self.problem_subcategory,
+            })
             if self.priority and self.safety_status is SafetyStatus.SAFE:
                 # Priority is a backend decision, independent of caller/model urgency.
-                request = request.model_copy(update={"payload": request.payload.model_copy(update={"urgency": Urgency.URGENT})})
+                payload = payload.model_copy(update={"urgency": Urgency.URGENT})
+            request = request.model_copy(update={"payload": payload})
             # Return success only after the injected repository commits.
             return CreateLeadResult(lead_id=await self.repository.create_lead(request))
         if tool == "send_owner_sms":

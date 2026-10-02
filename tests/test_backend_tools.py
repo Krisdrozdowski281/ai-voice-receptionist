@@ -109,6 +109,8 @@ class BackendTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result["ok"])
         self.assertIsNone(self.repo.leads["lead-1"]["postcode_normalised"])
         self.assertIsNone(self.repo.leads["lead-1"]["address_text"])
+        self.assertEqual(self.repo.leads["lead-1"]["problem_category"], "other")
+        self.assertEqual(self.repo.leads["lead-1"]["problem_subcategory"], "unknown")
         sms = await self.backend.invoke("send_owner_sms", {
             "lead_id": "lead-1", "template": "owner_lead", "idempotency_key": "sms-emergency",
         })
@@ -213,6 +215,7 @@ class BackendTests(unittest.IsolatedAsyncioTestCase):
         result = await self.backend.invoke("capture_problem", {"session_id": "s", "raw_text": "tap drips"})
         self.assertTrue(result["safety_flag"])
         self.assertEqual(result["safety_script_id"], "gas_emergency")
+        self.assertEqual((result["category"], result["subcategory"]), ("other", "unknown"))
 
     async def test_audit_failure_does_not_claim_capture_success(self):
         class BrokenAudit:
@@ -260,6 +263,32 @@ class BackendTests(unittest.IsolatedAsyncioTestCase):
         request = lead_arguments()
         request["payload"]["raw_problem_text"] = "plumbing tap issue"
         self.assertEqual(await self.backend.invoke("create_lead", request), {"ok": False, "reason": "conflict"})
+
+    async def test_lead_uses_backend_classification_over_valid_model_category(self):
+        request = lead_arguments()
+        request["payload"].update(problem_category="locksmith", problem_subcategory="lockout")
+        self.assertEqual(await self.backend.invoke("create_lead", request), {"ok": True, "lead_id": "lead-1"})
+        self.assertEqual(self.repo.leads["lead-1"]["problem_category"], "plumbing")
+        self.assertEqual(self.repo.leads["lead-1"]["problem_subcategory"], "tap")
+
+    async def test_failed_reclassification_cannot_replace_last_backend_category(self):
+        class Broken:
+            async def classify(self, _text):
+                raise RuntimeError("classifier unavailable")
+
+        self.backend.assessor = Broken()
+        self.assertEqual(
+            await self.backend.invoke("capture_problem", {"session_id": "s", "raw_text": "A new issue"}),
+            {"ok": False, "reason": "unavailable"},
+        )
+        request = lead_arguments()
+        request["payload"].update(
+            safety_status="unknown", problem_category="locksmith", problem_subcategory="lockout",
+            postcode_normalised=None, address_match_status="not_found", address_text=None,
+        )
+        self.assertEqual(await self.backend.invoke("create_lead", request), {"ok": True, "lead_id": "lead-1"})
+        self.assertEqual(self.repo.leads["lead-1"]["problem_category"], "plumbing")
+        self.assertEqual(self.repo.leads["lead-1"]["problem_subcategory"], "tap")
 
     async def test_missing_assessor_fails_safe(self):
         self.backend.assessor = None

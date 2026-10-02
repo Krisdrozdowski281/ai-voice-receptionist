@@ -1,5 +1,24 @@
 # Current Task
 
+## Selected offline Stage 3 task: keep lead category backend-owned
+
+**Outcome:** Persist the category and subcategory most recently determined by backend problem classification when creating a lead. A later voice-tool payload must not replace them with a different, otherwise valid trade category. This implements the problem-classification ownership in `ARCHITECTURE.md` clauses 6 and 8.6 without changing the clause-7 tool shape.
+
+**Pre-edit scope:** `app/backend_tools.py`, `tests/test_backend_tools.py`, `tests/test_stage3_offline_rehearsal.py`, `CURRENT_TASK.md`, and `BUILD_PLAN.md`. Keep classification in the existing per-call backend state, use it for `create_lead`, and verify a forged model category is overwritten. Preserve the existing emergency latch and unknown fallback.
+
+**Required checks:** `.venv\Scripts\python.exe -m unittest discover -s tests -v`, `.venv\Scripts\python.exe -m compileall -q app tests`, and `git diff --check`.
+
+**Boundaries:** No schema-field changes, new tools, provider requests, credentials, server, phone call, transfer, deployment, pricing, booking, or phase-gate changes. Preserve all unrelated working-tree changes.
+
+### Completion record (2026-10-02)
+
+- `BackendTools` now retains the latest successful backend category/subcategory within its per-call state and uses those values for `create_lead`; a voice-supplied trade category cannot replace them. Existing emergency state and script latching remain in place.
+- Added a regression with a valid but forged `locksmith/lockout` lead payload, a classifier-failure path that retains the last successful category, and assertions for emergency `other/unknown` storage and the integrated offline rehearsal.
+- Checks: `.venv\Scripts\python.exe -m unittest discover -s tests -v` passed (223 tests ran; 9 PostgreSQL integration tests skipped); `.venv\Scripts\python.exe -m compileall -q app tests` passed; `git diff --check` passed with existing LF/CRLF normalization notices.
+- This is an offline backend fix. Provider-runtime, authentication/configuration, and real-line acceptance gates remain open. No live transfer is configured.
+
+---
+
 ## Selected documentation task: reconcile lockout approval status
 
 **Outcome:** Make current Stage 3 summaries agree with the 2026-10-02 owner approval and implementation of `lockout_vulnerability`, while retaining the per-call allow-list and all Stage 3/4 live-runtime gates.
