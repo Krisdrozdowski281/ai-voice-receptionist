@@ -200,15 +200,26 @@ class BackendTests(unittest.IsolatedAsyncioTestCase):
                     self.first = False
                     await asyncio.Event().wait()
                 return lead_id
+            async def enqueue_sms(self, request):
+                return await repository.enqueue_sms(request)
+            async def has_lead(self, lead_id):
+                return await repository.has_lead(lead_id)
         self.backend.repository = LateReply()
         with patch.dict("app.backend_tools.TOOL_TIMEOUT_BUDGETS", {
             "create_lead": ToolBudget("create_lead", 0.02, "test"),
         }):
             first = await self.backend.invoke("create_lead", lead_arguments())
+            pending_sms = await self.backend.invoke("send_owner_sms", {
+                "lead_id": "lead-1", "template": "owner_lead", "idempotency_key": "sms-after-timeout",
+            })
             second = await self.backend.invoke("create_lead", lead_arguments())
         self.assertEqual(first, {"ok": False, "reason": "timeout"})
+        self.assertEqual(pending_sms, {"ok": False, "reason": "not_found"})
         self.assertEqual(second, {"ok": True, "lead_id": "lead-1"})
         self.assertEqual(len(repository.leads), 1)
+        self.assertEqual((await self.backend.invoke("send_owner_sms", {
+            "lead_id": "lead-1", "template": "owner_lead", "idempotency_key": "sms-after-timeout",
+        }))["delivery_status"], "pending")
 
     async def test_new_capture_cannot_erase_emergency_script(self):
         await self.backend.invoke("capture_problem", {"session_id": "s", "raw_text": "I smell gas"})
@@ -224,6 +235,12 @@ class BackendTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.backend.invoke("create_lead", lead_arguments()),
                          {"ok": False, "reason": "unavailable"})
         self.assertIn("lead-1", self.repo.leads)
+        self.backend.audit = MemoryAudit()
+        self.assertEqual(await self.backend.invoke("send_owner_sms", {
+            "lead_id": "lead-1", "template": "owner_lead", "idempotency_key": "sms-after-audit-failure",
+        }), {"ok": False, "reason": "not_found"})
+        self.assertEqual(await self.backend.invoke("create_lead", lead_arguments()),
+                         {"ok": True, "lead_id": "lead-1"})
 
     async def test_raw_problem_is_preserved_and_classified_by_backend(self):
         raw = "  My tap drips.  "
@@ -425,6 +442,30 @@ class BackendTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse((await self.backend.invoke("escalate_to_human", request))["ok"])
         await self.backend.invoke("create_lead", lead_arguments())
         self.assertEqual(await self.backend.invoke("escalate_to_human", request), {"ok": True, "method": "callback"})
+
+    async def test_call_cannot_notify_or_escalate_another_calls_lead(self):
+        self.assertEqual(await self.backend.invoke("create_lead", lead_arguments()),
+                         {"ok": True, "lead_id": "lead-1"})
+        other = BackendTools(MemoryProblems(), self.repo, FixedAssessor(),
+                             session_id="other", audit=MemoryAudit())
+        await other.invoke("capture_problem", {"session_id": "other", "raw_text": "Other tap dripping"})
+        other_request = lead_arguments("lead-2")
+        other_request["payload"].update(session_id="other", raw_problem_text="Other tap dripping")
+        self.assertEqual(await other.invoke("create_lead", other_request),
+                         {"ok": True, "lead_id": "lead-2"})
+        self.assertEqual(await other.invoke("send_owner_sms", {
+            "lead_id": "lead-1", "template": "owner_lead", "idempotency_key": "cross-call-sms",
+        }), {"ok": False, "reason": "not_found"})
+        self.assertEqual(await other.invoke("escalate_to_human", {
+            "lead_id": "lead-1", "reason": "safety",
+        }), {"ok": False, "reason": "not_found"})
+        self.assertEqual(self.repo.sms, {})
+        self.assertEqual((await other.invoke("send_owner_sms", {
+            "lead_id": "lead-2", "template": "owner_lead", "idempotency_key": "own-call-sms",
+        }))["delivery_status"], "pending")
+        self.assertEqual(await other.invoke("escalate_to_human", {
+            "lead_id": "lead-2", "reason": "safety",
+        }), {"ok": True, "method": "callback"})
 
     async def test_invalid_and_pilot_gated_tools(self):
         self.assertEqual(await self.backend.invoke("invented", {}), {"ok": False, "reason": "invalid_input"})

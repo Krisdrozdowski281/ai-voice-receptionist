@@ -107,6 +107,7 @@ class BackendTools:
         self.problem_subcategory = ProblemSubcategory.UNKNOWN
         self.utterances: tuple[str, ...] = ()
         self.problem_id: str | None = None
+        self._acknowledged_lead_ids: set[str] = set()
         self._lock = asyncio.Lock()
         self.problems = problems
         self.repository = repository
@@ -127,6 +128,8 @@ class BackendTools:
         except Exception:
             # A write may already have committed: reconcile by key on retry.
             return ToolFailure(reason=FailureReason.UNAVAILABLE).model_dump(mode="json")
+        if tool == "create_lead" and result.get("ok") is True:
+            self._acknowledged_lead_ids.add(result["lead_id"])
         return result
 
     async def _invoke(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -270,10 +273,13 @@ class BackendTools:
             # Return success only after the injected repository commits.
             return CreateLeadResult(lead_id=await self.repository.create_lead(request))
         if tool == "send_owner_sms":
+            if request.lead_id not in self._acknowledged_lead_ids:
+                return ToolFailure(reason=FailureReason.NOT_FOUND)
             # Enqueue is durable. Pending does not mean sent or delivered.
             return await self.repository.enqueue_sms(request)
         if tool == "escalate_to_human":
-            if not await self.repository.has_lead(request.lead_id):
+            if (request.lead_id not in self._acknowledged_lead_ids
+                    or not await self.repository.has_lead(request.lead_id)):
                 return ToolFailure(reason=FailureReason.NOT_FOUND)
             # No live transfer configured: a durable lead supports callback.
             return EscalateToHumanResult(method=EscalationMethod.CALLBACK)

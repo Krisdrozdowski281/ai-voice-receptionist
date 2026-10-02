@@ -1,5 +1,24 @@
 # Current Task
 
+## Selected offline Stage 3 task: bind lead follow-up actions to the call
+
+**Outcome:** Permit `send_owner_sms` and `escalate_to_human` only for a lead successfully created and acknowledged by this per-call backend. A lead ID from another call, even within the same business, must not authorize notification or callback. A timed-out write remains an unknown outcome until its idempotent retry succeeds.
+
+**Pre-edit scope:** `app/backend_tools.py`, `tests/test_backend_tools.py`, `CURRENT_TASK.md`, and `BUILD_PLAN.md`. Track acknowledged lead IDs in existing per-call backend state, gate the two follow-up tools, and add cross-call and timeout/retry failure-path tests. Keep the repository's durable existence check and the existing clause-7 schemas.
+
+**Required checks:** `.venv\Scripts\python.exe -m unittest discover -s tests -v`, `.venv\Scripts\python.exe -m compileall -q app tests`, and `git diff --check`.
+
+**Boundaries:** No database schema change, new tool, provider request, credentials, server, phone call, transfer, deployment, pricing, booking, or phase-gate change. Preserve all unrelated working-tree changes.
+
+### Completion record (2026-10-02)
+
+- `BackendTools` now records a lead ID for follow-up only after `create_lead` returns success and its audit completes. `send_owner_sms` and `escalate_to_human` reject lead IDs not acknowledged by that per-call backend; escalation still checks durable repository existence.
+- Added a shared-repository two-call regression: a call cannot queue SMS or request callback for the other call's lead, but can do both for its own lead. Extended timeout and audit-failure tests so a committed but unacknowledged lead cannot authorize SMS until an idempotent retry succeeds.
+- Checks: `.venv\Scripts\python.exe -m unittest discover -s tests -v` passed (225 tests ran; 9 PostgreSQL integration tests skipped); `.venv\Scripts\python.exe -m compileall -q app tests` passed; `git diff --check` passed with existing LF/CRLF normalization notices.
+- This is offline, per-call authorization evidence. Provider-runtime, authentication/configuration, and real-line gates remain open; no transfer is configured.
+
+---
+
 ## Selected offline Stage 3 task: bind safety-script lookup to current triage
 
 **Outcome:** Return fixed safety wording only when its ID is both explicitly allow-listed for the call and the script currently selected by backend safety triage. This keeps the clause-8.5 script decision backend-owned across direct tool calls as well as the existing Twilio adapter.
