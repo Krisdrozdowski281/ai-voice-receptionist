@@ -69,7 +69,13 @@ class SafetyTriageTests(unittest.TestCase):
         result = assess_safety("I am locked out with my disabled adult inside.")
 
         self.assertIs(result.status, SafetyStatus.EMERGENCY)
-        self.assertIsNone(result.safety_script_id)
+        self.assertEqual(result.safety_script_id, "lockout_vulnerability")
+        self.assertEqual(
+            get_safety_script(result.safety_script_id),
+            "If a child, vulnerable adult, or someone needing medical help is locked inside "
+            "and may be in immediate danger, call 999 now. Please do not wait for a "
+            "locksmith or for this service.",
+        )
 
     def test_no_heating_with_vulnerable_occupant_is_priority_not_safety_flag(self) -> None:
         result = assess_safety("There is no heating and an elderly person is here.")

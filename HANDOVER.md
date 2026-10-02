@@ -1,8 +1,8 @@
 # UK Trades AI Receptionist
 
 **Project:** AI phone receptionist for UK trades businesses, sold with a website  
-**Status:** Stage 2 local backend work is accepted. Stage 3 remains mock-only and in progress; the isolated GPT-Live/Twilio factory is not mounted in `app.main`. Stage 4 provider-runtime and real-line gates remain open. The `lockout_vulnerability` wording proposal is awaiting owner review; pricing and booking remain disabled.
-**Last updated:** 2026-10-01
+**Status:** Stage 2 local backend work is accepted. Stage 3 remains mock-only and in progress; the isolated GPT-Live/Twilio factory is not mounted in `app.main`. Stage 4 provider-runtime and real-line gates remain open. The `lockout_vulnerability` wording is owner-approved and available only behind the per-call script allow-list; no live transfer is configured. Pricing and booking remain disabled.
+**Last updated:** 2026-10-02
 **Owner:** [your name]
 
 **Companion file:** `ARCHITECTURE.md` — the binding architectural contract. Read it before writing any code.
@@ -11,7 +11,7 @@
 
 ## 0. Read this first
 
-Current implementation status: Stage 1 provider research selected Twilio Agent Connect's direct GPT-Live path. Stage 2 local backend code includes the 14 clause-7 contracts, fail-closed FastAPI endpoints, postcode/safety/address helpers, bounded tool dispatch, injected classification and Redis state, PostgreSQL lead/outbox adapters, audit and SMS reconciliation. Stage 3 has mock-tested voice/session adapters, signed inbound call context, disclosure-first TwiML, per-call transcript handling, and backend tool delegation. The latest full suite ran 221 tests with 9 PostgreSQL integration tests skipped; compileall and diff checks passed. `app.main` remains fail-closed and the isolated TAC factory remains unmounted. The five existing safety scripts are owner-approved; the lockout proposal is not. No provider-runtime, real-line, production database, pricing, or booking integration is accepted. See `CURRENT_TASK.md` for checkpoint evidence and remaining gates.
+Current implementation status: Stage 1 provider research selected Twilio Agent Connect's direct GPT-Live path. Stage 2 local backend code includes the 14 clause-7 contracts, fail-closed FastAPI endpoints, postcode/safety/address helpers, bounded tool dispatch, injected classification and Redis state, PostgreSQL lead/outbox adapters, audit and SMS reconciliation. Stage 3 has mock-tested voice/session adapters, signed inbound call context, disclosure-first TwiML, per-call transcript handling, and backend tool delegation. `app.main` remains fail-closed and the isolated TAC factory remains unmounted. The five existing safety scripts and exact lockout phrase are owner-approved; the lockout phrase requires explicit per-call allow-listing. No live transfer, provider-runtime, real-line, production database, pricing, or booking integration is accepted. See `CURRENT_TASK.md` for checkpoint evidence and remaining gates.
 
 Three things before you touch anything:
 

@@ -278,7 +278,7 @@ class BackendTests(unittest.IsolatedAsyncioTestCase):
         result = await self.backend.invoke("get_safety_script", request)
         self.assertEqual(result, {"ok": True, "script_text": "National Gas Emergency: 0800 111 999. Do not operate electrical switches."})
 
-    async def test_pending_lockout_script_stays_unavailable_and_emergency_flow_stops(self):
+    async def test_lockout_script_requires_per_call_approval_and_emergency_flow_stops(self):
         self.backend.approved_scripts = frozenset({
             "gas_emergency",
             "carbon_monoxide",
@@ -293,12 +293,32 @@ class BackendTests(unittest.IsolatedAsyncioTestCase):
         })
 
         self.assertTrue(captured["safety_flag"])
-        self.assertIsNone(captured["safety_script_id"])
+        self.assertEqual(captured["safety_script_id"], "lockout_vulnerability")
         self.assertIs(self.backend.safety_status, SafetyStatus.EMERGENCY)
         self.assertEqual(
             await self.backend.invoke("get_safety_script", {
                 "safety_script_id": "lockout_vulnerability",
             }),
+            {"ok": False, "reason": "unavailable"},
+        )
+        self.backend.approved_scripts = frozenset({
+            "lockout_vulnerability",
+        })
+        self.assertEqual(
+            await self.backend.invoke("get_safety_script", {
+                "safety_script_id": "lockout_vulnerability",
+            }),
+            {
+                "ok": True,
+                "script_text": (
+                    "If a child, vulnerable adult, or someone needing medical help is locked inside "
+                    "and may be in immediate danger, call 999 now. Please do not wait for a "
+                    "locksmith or for this service."
+                ),
+            },
+        )
+        self.assertEqual(
+            await self.backend.invoke("validate_postcode", {"postcode_raw": "B33 8TH"}),
             {"ok": False, "reason": "unavailable"},
         )
         self.assertEqual(

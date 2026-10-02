@@ -1,28 +1,36 @@
 # Current Task
 
-## Model-drafted lockout safety proposal — owner review pending
+## Owner-approved lockout safety wording — offline implementation task
 
-Codex, not the owner, drafted the following fixed spoken text for `lockout_vulnerability`:
+On 2026-10-02, the owner approved the following exact fixed spoken text for `lockout_vulnerability`:
 
 > "If a child, vulnerable adult, or someone needing medical help is locked inside and may be in immediate danger, call 999 now. Please do not wait for a locksmith or for this service."
 
-Proposed backend-owned route: stop the normal capture/booking flow immediately. If a configured human is available, request an urgent transfer; otherwise create a safety-escalated lead and queue urgent owner notification for a callback. Current code has no live transfer configured and returns `callback` only after a durable lead exists. Never claim a transfer, callback, SMS delivery, or emergency-service contact before its own outcome is confirmed. The 999 instruction must not wait for those operations. This is a proposal, not an active script or permission for a live call. The owner need only approve or revise this exact proposal after reviewing it against the linked UK guidance; they are not expected to author it from scratch.
+Approved backend-owned route: stop the normal capture/booking flow immediately. If a configured human is available, request an urgent transfer; otherwise create a safety-escalated lead and queue urgent owner notification for a callback. Current code has no live transfer configured and returns `callback` only after a durable lead exists. Never claim a transfer, callback, SMS delivery, or emergency-service contact before its own outcome is confirmed. The 999 instruction must not wait for those operations. This approval authorizes adding the exact wording to the fixed-script table behind the existing explicit per-call script allow-list. It does not authorize a live call, activate a live transfer, or satisfy Stage 3/4 gates.
 
-Evidence: [GOV.UK police emergency guidance](https://www.gov.uk/contact-police) says call 999 when someone is in immediate danger; [GOV.UK child-risk guidance](https://www.gov.uk/report-child-abuse) says to call 999 if a child is at immediate risk. The proposed transfer/callback fallback is a project workflow choice under `ARCHITECTURE.md` clause 8.7, not a claim made by those sources.
+Evidence: [GOV.UK police emergency guidance](https://www.gov.uk/contact-police) says call 999 when someone is in immediate danger; [GOV.UK child-risk guidance](https://www.gov.uk/report-child-abuse) says to call 999 if a child is at immediate risk. The approved transfer/callback fallback is a project workflow choice under `ARCHITECTURE.md` clause 8.7, not a claim made by those sources.
 
 ---
 
-## Selected offline Stage 3 task: keep pending lockout wording fail-closed
+## Selected offline Stage 3 task: add owner-approved lockout script behind per-call allow-list
 
-**Outcome:** Prove through the local backend boundary that a vulnerable-person lockout remains an emergency while its unapproved/unconfigured spoken script stays unavailable, and that normal postcode flow remains blocked. This is a fake-only regression; it does not approve or activate the proposal above.
+**Outcome:** Add the owner's approved fixed phrase to deterministic script lookup and verify it is selected for vulnerable-person lockouts, delivered only when the per-call allow-list includes its ID, and leaves normal postcode flow blocked. This is an offline regression only.
 
-**Pre-edit scope:** `tests/test_backend_tools.py`, `CURRENT_TASK.md`, and `BUILD_PLAN.md`. Add one deterministic backend test using the five already owner-approved script identifiers, then record the accepted evidence. No application code or approved wording changes are planned.
+**Pre-edit scope:** `app/safety_triage.py`, `tests/test_safety_triage.py`, `tests/test_backend_tools.py`, `tests/test_stage3_offline_rehearsal.py`, `SAFETY_SCRIPT_REVIEW.md`, `CURRENT_TASK.md`, `BUILD_PLAN.md`, and `HANDOVER.md`. Add the exact approved fixed text, deterministic selection and per-call allow-list regression coverage, and update current safety-review/status wording. No live integration is in scope.
 
 **Required checks:** `.venv\Scripts\python.exe -m unittest discover -s tests -v`, `.venv\Scripts\python.exe -m compileall -q app tests`, and `git diff --check`.
 
-**Boundaries:** No provider, credentials, API session, server, phone call, deployment, pricing, booking, or new safety-script approval. Preserve all pre-existing unrelated changes. Keep Stage 3/4 acceptance and live-call gates unchanged.
+**Boundaries:** No provider, credentials, API session, server, phone call, deployment, pricing, booking, transfer activation, or additional safety-script wording. Preserve all pre-existing unrelated changes. Keep Stage 3/4 acceptance and live-call gates unchanged.
 
-### Completion record (2026-10-01)
+### Completion record (2026-10-02)
+
+- Recorded the owner's approval of the exact `lockout_vulnerability` phrase and backend-owned urgent transfer/callback route after checking current GOV.UK police emergency and child-risk guidance.
+- Added the exact phrase to deterministic safety-script lookup. Vulnerable-person lockouts now return the fixed script ID; backend delivery still requires explicit inclusion in that individual call's `approved_scripts` allow-list.
+- Added/updated regression coverage for deterministic selection, per-call allow-list denial and approval, and emergency blocking of postcode flow. Corrected the offline rehearsal's script request to match the water/electrical case it exercises.
+- Updated `SAFETY_SCRIPT_REVIEW.md`, `BUILD_PLAN.md`, and `HANDOVER.md` with the approval and current boundaries. `app.main` remains fail-closed; no provider, server, call, or transfer was started, and Stage 3/4 gates remain open.
+- Checks: `.venv\Scripts\python.exe -m unittest discover -s tests -v` passed (221 tests ran; 9 PostgreSQL integration tests skipped); `.venv\Scripts\python.exe -m compileall -q app tests` passed; `git diff --check` passed with existing LF/CRLF normalization notices.
+
+### Historical baseline completion record (2026-10-01)
 
 - Added `test_pending_lockout_script_stays_unavailable_and_emergency_flow_stops` in `tests/test_backend_tools.py`. With the five owner-approved scripts configured, a vulnerable-person lockout is still classified as an emergency, has no script ID, returns `unavailable` for the pending lockout script, and blocks postcode validation.
 - No application code or safety wording changed. The lockout proposal remains owner-review-only and cannot be selected for live calls; no provider, server, or phone call was started.

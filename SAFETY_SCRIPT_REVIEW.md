@@ -2,7 +2,7 @@
 
 **Prepared:** 2026-09-30
 
-**Status:** Evidence packet for the project owner; scripts are not approved for real calls.
+**Status:** Owner reviewed and approved the five existing fixed scripts on 2026-10-01 and the exact `lockout_vulnerability` wording and escalation route below on 2026-10-02. Existing fixed text remains unchanged.
 
 ## Scope
 
@@ -17,7 +17,7 @@ This compares the fixed text in `app/safety_triage.py` with current public UK sa
 | `electrical_hazard` | “Do not touch. Isolate at consumer unit if safe.” | Electrical Safety First says switch off at the consumer unit only if safe, keep away from exposed wiring, and seek a registered electrician where the consumer unit has water or there is arcing/overheating. UK fire guidance says get out and call 999 if there is a fire. | Define what “Do not touch” refers to. Confirm the “if safe” qualification stays attached to isolation. Decide whether visible smoke/fire or unexplained burning requires an explicit leave-and-999 branch. |
 | `water_electrical` | “Do not touch. Isolate at consumer unit if safe.” | Electrical Safety First says to switch off the supply only if safe, avoid exposed wiring, and seek professional advice for water inside the consumer unit or arcing/overheating. | Confirm this fixed line is limited to water near electrics and does not prompt someone to cross water or approach a wet consumer unit. Decide the escalation wording for those cases. |
 | `flooding` | “Locate stopcock if known.” | The Met Office says a burst-pipe response includes turning off the incoming water at the stop tap and notes the stop tap is usually inside or near the property boundary. GOV.UK says locations vary by property. | Decide whether “locate” should instead say to turn it off when safely accessible, and what to tell a caller who does not know its location. Keep the instruction distinct from external floodwater, where the source guidance may differ. |
-| `lockout_vulnerability` | No fixed script; the backend returns emergency status without a script ID. | The architecture requires immediate escalation for a child, vulnerable adult, or medical need inside, but this code path has no spoken fixed text. | Approve the exact escalation phrase and destination/process, or confirm that the owner callback/escalation path is the intended response. |
+| `lockout_vulnerability` | "If a child, vulnerable adult, or someone needing medical help is locked inside and may be in immediate danger, call 999 now. Please do not wait for a locksmith or for this service." | GOV.UK says to call 999 if someone is in immediate danger and specifically if a child is at immediate risk. The urgent human transfer/owner-callback fallback is the project route under `ARCHITECTURE.md` clause 8.7. | Approved by the owner on 2026-10-02. Stop normal capture/booking immediately; request an urgent transfer only if a configured human is available, otherwise persist a safety-escalated lead and queue urgent owner notification for callback. Do not claim outcomes before confirmation. |
 
 ## Sources checked
 
@@ -31,4 +31,4 @@ This compares the fixed text in `app/safety_triage.py` with current public UK sa
 
 ## Review record
 
-The wording above is copied from the local fixed-script table for comparison. Gaps and questions are flagged for the human owner; no proposed replacement text is included. The owner must record acceptance or provide revised wording and re-review it against the linked guidance before any real call.
+The five existing fixed scripts were approved as written on 2026-10-01. On 2026-10-02, the owner approved the exact `lockout_vulnerability` phrase above and its backend-owned urgent transfer/callback route after review against the linked GOV.UK emergency guidance. The script is recorded in `app/safety_triage.py` and remains deliverable only when its ID is explicitly included in the per-call `approved_scripts` allow-list. No live transfer is configured, and this approval did not initiate a real call. `app.main` remains fail-closed and Stage 3/4 runtime and real-line gates remain open.

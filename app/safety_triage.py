@@ -122,6 +122,11 @@ _FIXED_SCRIPTS: dict[str, str] = {
         "Do not touch. Isolate at consumer unit if safe."
     ),
     "flooding": "Locate stopcock if known.",
+    "lockout_vulnerability": (
+        "If a child, vulnerable adult, or someone needing medical help is locked inside "
+        "and may be in immediate danger, call 999 now. Please do not wait for a "
+        "locksmith or for this service."
+    ),
 }
 
 

@@ -235,7 +235,7 @@ class Stage3OfflineRehearsalTests(unittest.IsolatedAsyncioTestCase):
             "id": "provider-item-script",
             "call_id": "provider-call-script",
             "name": "get_safety_script",
-            "arguments": json.dumps({"safety_script_id": "lockout_vulnerability"}),
+            "arguments": json.dumps({"safety_script_id": "water_electrical"}),
         })
         script_output = next(
             json.loads(event["item"]["output"])
