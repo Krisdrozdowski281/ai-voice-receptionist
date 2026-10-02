@@ -121,25 +121,35 @@ class TwilioApplicationFactoryTests(unittest.IsolatedAsyncioTestCase):
         voice_application = make_application(business_name="Maple & Slate Plumbing")
         composed_app = create_application(tac_voice_app=voice_application.app)
         form = {"CallSid": "CA-composed", "From": "+447700900004"}
+        proxy_headers = {
+            "X-Forwarded-Proto": "https",
+            "X-Forwarded-Host": "voice.example.test",
+        }
         signature = RequestValidator("test-auth-token-only").compute_signature(
-            "http://testserver/twiml", form
+            "https://voice.example.test/twiml", form
         )
 
         with TestClient(composed_app) as client:
             self.assertEqual(client.get("/health").status_code, 200)
-            unsigned = client.post("/twiml", data=form)
+            unsigned = client.post("/twiml", data=form, headers=proxy_headers)
             self.assertGreaterEqual(unsigned.status_code, 400)
             forged = client.post(
                 "/twiml", data=form,
-                headers={"X-Twilio-Signature": "forged-signature"},
+                headers=proxy_headers | {"X-Twilio-Signature": "forged-signature"},
             )
             self.assertEqual(forged.status_code, 403)
             self.assertFalse(voice_application.registry.has_call("CA-composed"))
             response = client.post(
                 "/twiml", data=form,
-                headers={"X-Twilio-Signature": signature},
+                headers=proxy_headers | {"X-Twilio-Signature": signature},
             )
             browser_session = client.post("/browser/session", json={"sdp": "offer"})
+            with self.assertRaises(WebSocketDisconnect):
+                with client.websocket_connect(
+                    "/ws",
+                    headers=proxy_headers | {"X-Twilio-Signature": "forged-signature"},
+                ):
+                    pass
             with self.assertRaises(WebSocketDisconnect):
                 with client.websocket_connect("/ws"):
                     pass

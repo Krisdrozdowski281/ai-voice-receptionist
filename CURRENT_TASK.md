@@ -1,5 +1,23 @@
 # Current Task
 
+## Selected Stage 4 offline auth task: verify proxy URL signatures and WebSocket rejection
+
+**Outcome:** Exercise TAC's documented forwarded-host URL reconstruction using a correctly signed fake public webhook URL, and verify a forged WebSocket signature is rejected before the voice handler starts.
+
+**Pre-edit scope:** `tests/test_twilio_app.py`, `CURRENT_TASK.md`, and `BUILD_PLAN.md`. Update the existing composed HTTP test to sign the configured public URL and send forwarded HTTPS/host headers; add a forged-signature WebSocket case. No app/vendor implementation changes unless a regression demonstrates a defect; record any required expansion before editing.
+
+**Required checks:** `.venv\\Scripts\\python.exe -m unittest discover -s tests -v`, `.venv\\Scripts\\python.exe -m compileall -q app tests`, and `git diff --check`.
+
+**Boundaries:** Fake signature values and `voice.example.test` only. No credentials, provider request/session, server listener, phone call, transfer, deployment, pricing, booking, or phase-gate change. Preserve unrelated working-tree changes. Deployment must strip/replace untrusted forwarded headers at its trusted ingress; tests cannot verify that external configuration.
+
+### Completion record (2026-10-02)
+
+- The composed HTTP test now validates a Twilio signature computed over `https://voice.example.test/twiml` with matching forwarded HTTPS/host headers; unsigned and forged requests remain rejected before call registration. A forged WebSocket signature is rejected at the handshake before the voice handler starts.
+- Checks: `.venv\\Scripts\\python.exe -m unittest tests.test_twilio_app -v` passed (7 tests); `.venv\\Scripts\\python.exe -m unittest discover -s tests -v` passed (230 tests ran; 9 PostgreSQL integration tests skipped); compileall and diff check passed.
+- Twilio's official webhook security documentation requires validating against the exact configured URL. Public ingress behavior remains unverified; it must replace client-supplied `X-Forwarded-Proto` and `X-Forwarded-Host` values with trusted proxy metadata. No provider session or call was used.
+
+---
+
 ## Selected Stage 4 offline auth task: reject forged Twilio webhook signatures
 
 **Outcome:** Verify the explicitly composed TAC app rejects a supplied invalid `X-Twilio-Signature` on inbound `/twiml` before registering call context, while a correctly signed fake request still succeeds.
