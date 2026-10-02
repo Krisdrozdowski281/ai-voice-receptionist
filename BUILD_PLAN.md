@@ -17,7 +17,7 @@
 
 ### Stage 2 — Build the backend contract and tests
 
-**Stage 2 progress:** all 14 normative clause-7 tool names, enums and response envelopes are preserved; A9 deliberately permits required-nullable unresolved lead address fields. The FastAPI app exposes `/health` and a `/browser/session` route that fails closed without configured authentication and provider integrations. Pure postcode, safety and address-confirmation helpers, backend capture/reassessment, audited bounded dispatch, injected classification, Redis problem-state and PostgreSQL lead/outbox adapters are implemented. The latest full suite ran 226 tests with 9 PostgreSQL integration tests skipped; compileall and diff checks passed.
+**Stage 2 progress:** all 14 normative clause-7 tool names, enums and response envelopes are preserved; A9 deliberately permits required-nullable unresolved lead address fields. The FastAPI app exposes `/health` and a `/browser/session` route that fails closed without configured authentication and provider integrations. Pure postcode, safety and address-confirmation helpers, backend capture/reassessment, audited bounded dispatch, injected classification, Redis problem-state and PostgreSQL lead/outbox adapters are implemented. The latest full suite ran 227 tests with 9 PostgreSQL integration tests skipped; compileall and diff checks passed.
 
 **Current Stage 3 status:** fake-tested voice/session adapters, signed inbound call context, disclosure-first TwiML, per-call transcript handling, and backend delegation are implemented. The isolated TAC factory remains unmounted from `app.main`; no live provider session or telephony connection has been verified. The five existing safety scripts and the lockout phrase are owner-approved; script delivery still requires the explicit per-call allow-list. No live transfer is configured. Stage 4 provider-runtime, authentication/configuration, and real-line tests remain outstanding; production database integration, pricing, and booking also remain disabled or unaccepted.
 
@@ -34,6 +34,8 @@
 **Offline lockout-negation checkpoint (2026-10-02):** lockout matching now retains a later positive vulnerable-person match after a negated mention earlier in the utterance, while fully negated cases remain safe. Acceptance: 226 tests ran (9 PostgreSQL integration tests skipped); compileall and diff check passed. No provider or real-line safety behavior is claimed.
 
 **Offline in-match lockout-negation checkpoint (2026-10-02):** trigger matching now recognizes negation after a vulnerable-person phrase (for example, “A child is not locked inside”) while retaining a later positive lockout match in the same utterance. Acceptance: 226 tests ran (9 PostgreSQL integration tests skipped); compileall and diff check passed. No provider or real-line safety behavior is claimed.
+
+**Offline address-candidate validation checkpoint (2026-10-02):** required UPRN, first address line, post town, and postcode values now reject whitespace-only input while preserving valid provider strings verbatim. Acceptance: 227 tests ran (9 PostgreSQL integration tests skipped); compileall and diff check passed. No address provider or live-call behavior is claimed.
 
 **Codex read order:** begin with the top of `CURRENT_TASK.md` and current Git state, then use this `BUILD_PLAN.md` for stage scope. Consult relevant `ARCHITECTURE.md` clauses as binding constraints and `HANDOVER.md` for business context. Historical task records do not override the active top section.
 

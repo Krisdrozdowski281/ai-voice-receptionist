@@ -157,6 +157,13 @@ class AddressCandidate(ContractModel):
     post_town: Annotated[str, Field(min_length=1)]
     postcode: Annotated[str, Field(min_length=1)]
 
+    @model_validator(mode="after")
+    def required_address_values_are_nonblank(self) -> "AddressCandidate":
+        for field_name in ("uprn", "line_1", "post_town", "postcode"):
+            if not getattr(self, field_name).strip():
+                raise ValueError(f"{field_name} must contain non-whitespace text")
+        return self
+
 
 class LookupAddressesRequest(ContractModel):
     postcode: Annotated[str, Field(min_length=1)]

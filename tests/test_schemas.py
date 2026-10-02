@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from pydantic import ValidationError
 
 from app.schemas import (
+    AddressCandidate,
     AddressConfirmationStatus,
     AddressMatchStatus,
     CreateLeadPayload,
@@ -28,6 +29,21 @@ from app.schemas import (
 
 
 class SchemaContractTests(unittest.TestCase):
+    def test_address_candidate_required_values_are_nonblank_and_preserved(self) -> None:
+        candidate = AddressCandidate(
+            uprn=" 100012345678 ", line_1=" 12 High Street ", line_2=None,
+            post_town=" London ", postcode=" SW1A 1AA ",
+        )
+        self.assertEqual(candidate.line_1, " 12 High Street ")
+
+        values = {
+            "uprn": "123", "line_1": "12 High Street", "line_2": None,
+            "post_town": "London", "postcode": "SW1A 1AA",
+        }
+        for field_name in ("uprn", "line_1", "post_town", "postcode"):
+            with self.subTest(field_name=field_name), self.assertRaises(ValidationError):
+                AddressCandidate(**{**values, field_name: "   "})
+
     def test_exactly_the_fourteen_normative_tools_are_mapped(self) -> None:
         self.assertEqual(
             set(TOOL_MODELS),

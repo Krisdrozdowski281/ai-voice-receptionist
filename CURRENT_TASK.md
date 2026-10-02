@@ -1,5 +1,24 @@
 # Current Task
 
+## Selected offline Stage 3 task: reject blank address candidates
+
+**Outcome:** Reject address candidates whose required UPRN, first address line, post town, or postcode contains only whitespace. Preserve nonblank provider values exactly.
+
+**Pre-edit scope:** `app/schemas.py`, `tests/test_schemas.py`, `CURRENT_TASK.md`, and `BUILD_PLAN.md`. Add candidate-local validation and regression tests for each required field and for exact preservation of a nonblank value. Do not alter address lookup policy, schemas' field names/nullability, or provider integrations.
+
+**Required checks:** `.venv\Scripts\python.exe -m unittest discover -s tests -v`, `.venv\Scripts\python.exe -m compileall -q app tests`, and `git diff --check`.
+
+**Boundaries:** Offline contract validation only. No provider request, credentials, server, phone call, transfer, deployment, pricing, booking, or phase-gate change. Preserve all unrelated working-tree changes.
+
+### Completion record (2026-10-02)
+
+- `AddressCandidate` now rejects whitespace-only UPRN, first address line, post town, and postcode values without trimming or rewriting valid provider strings.
+- Added tests for all four required values and exact preservation of a nonblank address line.
+- Checks: `.venv\Scripts\python.exe -m unittest discover -s tests -v` passed (227 tests ran; 9 PostgreSQL integration tests skipped); `.venv\Scripts\python.exe -m compileall -q app tests` passed; `git diff --check` passed with existing LF/CRLF normalization notices.
+- Offline schema validation only; no provider integration or live call is claimed.
+
+---
+
 ## Selected offline Stage 3 task: recognize negation inside lockout trigger
 
 **Outcome:** Do not escalate a lockout phrase explicitly negated after the vulnerable-person phrase (for example, “A child is not locked inside”). Keep later positive lockout clauses active.
