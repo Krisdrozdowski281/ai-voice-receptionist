@@ -14,7 +14,8 @@ class SafetyTriageTests(unittest.TestCase):
     def test_later_positive_match_after_negated_match_is_not_lost(self) -> None:
         for text in ("No gas smell earlier, but gas smell now.",
                      "No smoke from sockets, but smoke from sockets now.",
-                     "No child is locked inside, but a vulnerable adult is locked inside now."):
+                     "No child is locked inside, but a vulnerable adult is locked inside now.",
+                     "A child is not locked inside, but a vulnerable adult is locked inside now."):
             with self.subTest(text=text):
                 self.assertIs(assess_safety(text).status, SafetyStatus.EMERGENCY)
 
@@ -22,6 +23,8 @@ class SafetyTriageTests(unittest.TestCase):
         for text in (
             "There is no vulnerable adult locked inside.",
             "No child is locked inside and no one needs medical help.",
+            "A child is not locked inside.",
+            "A vulnerable adult is not locked out.",
         ):
             with self.subTest(text=text):
                 self.assertIs(assess_safety(text).status, SafetyStatus.SAFE)

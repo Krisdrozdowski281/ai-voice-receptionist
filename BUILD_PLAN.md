@@ -33,6 +33,8 @@
 
 **Offline lockout-negation checkpoint (2026-10-02):** lockout matching now retains a later positive vulnerable-person match after a negated mention earlier in the utterance, while fully negated cases remain safe. Acceptance: 226 tests ran (9 PostgreSQL integration tests skipped); compileall and diff check passed. No provider or real-line safety behavior is claimed.
 
+**Offline in-match lockout-negation checkpoint (2026-10-02):** trigger matching now recognizes negation after a vulnerable-person phrase (for example, “A child is not locked inside”) while retaining a later positive lockout match in the same utterance. Acceptance: 226 tests ran (9 PostgreSQL integration tests skipped); compileall and diff check passed. No provider or real-line safety behavior is claimed.
+
 **Codex read order:** begin with the top of `CURRENT_TASK.md` and current Git state, then use this `BUILD_PLAN.md` for stage scope. Consult relevant `ARCHITECTURE.md` clauses as binding constraints and `HANDOVER.md` for business context. Historical task records do not override the active top section.
 
 **Owner safety-script review:** complete. The owner approved the five existing fixed scripts as written on 2026-10-01 and the exact `lockout_vulnerability` phrase and urgent transfer/callback route on 2026-10-02. The phrase is returned only when backend triage selects `lockout_vulnerability` and that ID is included in the per-call allow-list. This approval does not satisfy provider-runtime or real-line gates.

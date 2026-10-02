@@ -1,5 +1,24 @@
 # Current Task
 
+## Selected offline Stage 3 task: recognize negation inside lockout trigger
+
+**Outcome:** Do not escalate a lockout phrase explicitly negated after the vulnerable-person phrase (for example, “A child is not locked inside”). Keep later positive lockout clauses active.
+
+**Pre-edit scope:** `app/safety_triage.py`, `tests/test_safety_triage.py`, `CURRENT_TASK.md`, and `BUILD_PLAN.md`. Extend deterministic match negation handling to the matched span and add fully negated and mixed-clause regressions. Preserve scripts, trigger wording, backend routing, and other negation behavior.
+
+**Required checks:** `.venv\Scripts\python.exe -m unittest discover -s tests -v`, `.venv\Scripts\python.exe -m compileall -q app tests`, and `git diff --check`.
+
+**Boundaries:** Offline deterministic triage only. No provider request, credentials, server, phone call, transfer, deployment, pricing, booking, or phase-gate change. Preserve all unrelated working-tree changes.
+
+### Completion record (2026-10-02)
+
+- Trigger matching now recognizes local negation inside a multiword match, including “child ... not locked inside”, without treating the priority rule’s intentional “no heating” phrase as a negation.
+- Added regressions for fully negated lockout phrases and a later positive lockout clause after an internally negated one.
+- Checks: `.venv\Scripts\python.exe -m unittest discover -s tests -v` passed (226 tests ran; 9 PostgreSQL integration tests skipped); `.venv\Scripts\python.exe -m compileall -q app tests` passed; `git diff --check` passed with existing LF/CRLF normalization notices.
+- Offline deterministic evidence only; provider-runtime and real-line behavior remain unverified.
+
+---
+
 ## Selected offline Stage 3 task: retain positive lockout match after negation
 
 **Outcome:** Ensure a negated lockout mention does not suppress a later positive vulnerable-person lockout in the same utterance. Confirm a fully negated lockout remains non-emergency. Preserve the approved script and emergency routing.

@@ -31,26 +31,33 @@ class SafetyAssessment:
 _NEGATION_RE = re.compile(
     r"\b(?:no|not|never|without|don't|doesn't|didn't|isn't|wasn't|weren't)\b"
 )
+_INTERNAL_NEGATION_RE = re.compile(
+    r"\b(?:not|never|don't|doesn't|didn't|isn't|wasn't|weren't)\b"
+)
 
 
 def _normalise(text: str) -> str:
     return " ".join(text.casefold().split())
 
 
-def _is_negated(text: str, start: int) -> bool:
-    """Return whether a trigger starts immediately after a short negation."""
+def _is_negated(text: str, start: int, end: int) -> bool:
+    """Return whether a trigger is locally negated before or inside its match."""
 
     preceding = text[max(0, start - 48) : start]
     # Negation belongs to its clause, not to a later correction or conjunction.
     preceding = re.split(r"[.!?,;]|\b(?:but|actually|however|now)\b", preceding)[-1]
     words = re.findall(r"[a-z]+(?:'[a-z]+)?", preceding)
-    return any(_NEGATION_RE.fullmatch(word) for word in words[-4:])
+    if any(_NEGATION_RE.fullmatch(word) for word in words[-4:]):
+        return True
+    # A multiword trigger can contain its negation after the subject, as in
+    # "child ... not locked inside".
+    return _INTERNAL_NEGATION_RE.search(text[start:end]) is not None
 
 
 def _contains_active(text: str, patterns: tuple[str, ...]) -> bool:
     for pattern in patterns:
         for match in re.finditer(pattern, text):
-            if not _is_negated(text, match.start()):
+            if not _is_negated(text, match.start(), match.end()):
                 return True
     return False
 
