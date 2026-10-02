@@ -4,7 +4,7 @@ import unittest
 
 from fastapi.testclient import TestClient
 
-from app.main import app
+from app.main import app, create_application
 
 
 class HealthEndpointTests(unittest.TestCase):
@@ -23,6 +23,12 @@ class HealthEndpointTests(unittest.TestCase):
             if getattr(route, "methods", None)
         }
         self.assertEqual(paths, {"/health", "/browser/session"})
+
+    def test_default_application_factory_keeps_voice_unmounted(self) -> None:
+        default_app = create_application()
+        self.assertFalse(
+            any(getattr(route, "name", None) == "tac-voice" for route in default_app.routes)
+        )
 
     def test_browser_session_fails_closed_without_integrations(self) -> None:
         response = self.client.post("/browser/session", json={"sdp": "offer"})

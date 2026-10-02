@@ -1,5 +1,26 @@
 # Current Task
 
+## Approved Stage 3 task: add explicit TAC application composition
+
+**Outcome:** Add a dependency-injected `app.main` application factory that can explicitly mount the isolated TAC voice ASGI app at the root path. Keep the module-level default app unmounted and fail-closed. Record Stage 3 offline implementation status accurately and retain Stage 4 runtime/real-line gates.
+
+**Approval:** Owner approved the opt-in TAC mount on 2026-10-02. Approval covers code composition only; no provider request, credential use, server, phone call, transfer, deployment, or public release.
+
+**Pre-edit scope:** `app/main.py`, `tests/test_app.py`, `tests/test_twilio_app.py`, `CURRENT_TASK.md`, `BUILD_PLAN.md`, and `HANDOVER.md`. Test signed HTTP route composition with existing fakes, preserve the default app's route/security behavior, and update current status summaries. Do not auto-read configuration or secrets or enable business actions by default.
+
+**Required checks:** `.venv\Scripts\python.exe -m unittest discover -s tests -v`, `.venv\Scripts\python.exe -m compileall -q app tests`, and `git diff --check`.
+
+**Boundaries:** Offline fake-only verification. No provider request, credentials, server listener, real phone call, transfer, deployment, pricing, booking, or phase-gate change. Preserve unrelated working-tree changes.
+
+### Completion record (2026-10-02)
+
+- Added `create_application(tac_voice_app=...)` as the explicit root composition path. The global module-level app still calls `create_application()` without a voice app and exposes no TAC routes.
+- Verified with fakes that signed TwiML succeeds through the host app, unsigned TwiML is rejected, `/health` remains available, and `/browser/session` remains unavailable without injected authentication/provider adapters.
+- Full checks: `.venv\Scripts\python.exe -m unittest discover -s tests -v` passed (229 tests ran; 9 PostgreSQL integration tests skipped); `.venv\Scripts\python.exe -m compileall -q app tests` passed; `git diff --check` passed with existing LF/CRLF notices.
+- This closes Stage 3 offline implementation/composition only. Provider-runtime, authentication/configuration review, and real-line behavior remain Stage 4 gates; no server, provider request, or live call was run.
+
+---
+
 ## Selected offline Stage 3 task: reject blank address candidates
 
 **Outcome:** Reject address candidates whose required UPRN, first address line, post town, or postcode contains only whitespace. Preserve nonblank provider values exactly.
@@ -364,11 +385,11 @@ The owner-approved wording checkpoint and the offline Stage 3 pilot rehearsal ar
 - Current OpenAI references distinguish GPT-Live deltas from Realtime transcription events. The Realtime transcription guide documents completed items matched by `item_id`; the VAD guide describes turn detection support for transcription models, with `gpt-live-transcribe` and `gpt-realtime-whisper` as exceptions. The Realtime API reference documents `audio/pcmu` for transcription sessions. Sources: [Realtime transcription](https://developers.openai.com/api/docs/guides/realtime-transcription), [Realtime VAD](https://developers.openai.com/api/docs/guides/realtime-vad), [Realtime client events](https://platform.openai.com/docs/api-reference/realtime-client-events), [Realtime WebSockets](https://developers.openai.com/api/docs/guides/voice-websockets).
 - Mock-only acceptance: `.venv\Scripts\python.exe -m unittest discover -s tests -v` ran 215 tests (206 passed, 9 PostgreSQL integration tests skipped); `.venv\Scripts\python.exe -m compileall -q app tests` passed; `git diff --check` passed with existing LF/CRLF normalization notices. No provider request, server listener, or live phone call was started.
 
-### Remaining Stage 3 gates
+### Stage 3 offline closeout and remaining Stage 4 gates
 
 - **Safety-script review:** the five existing fixed scripts were approved on 2026-10-01, and the exact `lockout_vulnerability` phrase and backend-owned urgent transfer/callback route were approved on 2026-10-02; see `SAFETY_SCRIPT_REVIEW.md`. The phrase remains available only through explicit per-call allow-listing. No live transfer is configured.
-- Owner-approved receptionist, disclosure, and tool wording are complete; the isolated factory remains unmounted from `app.main` and backend actions/live calls remain disabled pending the other gates.
-- The isolated factory remains unmounted from `app.main`; no backend actions or live calls are enabled. The sidecar API/event path is mock-tested, not provider-runtime validated.
+- Owner-approved receptionist, disclosure, and tool wording are complete. `app.main.create_application(tac_voice_app=...)` now composes a supplied TAC app explicitly; the module-level `app.main.app` remains unmounted and fail-closed by default.
+- Signed fake TwiML succeeds through explicit composition and unsigned requests fail. No server, provider request, or live call was started. The sidecar API/event path remains mock-tested, not provider-runtime validated.
 - GPT-Live transcript deltas remain advisory only; do not infer a turn boundary from them, their timing, event gaps, or delegation offsets. Real-line playback and interruption behavior remain Stage 4 checks.
 
 ### Completed scope

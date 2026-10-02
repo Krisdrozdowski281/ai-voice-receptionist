@@ -11,7 +11,7 @@ from tac.core.tac import TAC
 from tac.models.voice import TwiMLRequest
 from twilio.request_validator import RequestValidator
 
-from app.main import app as main_app
+from app.main import app as main_app, create_application
 from app.twilio_app import create_tac_voice_application
 from app.twilio_backend_tools import PILOT_BACKEND_TOOL_NAMES
 from app.twilio_receptionist_copy import build_receptionist_copy
@@ -105,6 +105,41 @@ class TwilioApplicationFactoryTests(unittest.IsolatedAsyncioTestCase):
                     pass
         self.assertGreaterEqual(response.status_code, 400)
         self.assertFalse(application.registry.has_call("CA-unsigned"))
+
+    async def test_explicit_host_composition_routes_signed_twiml_and_keeps_default_closed(
+        self,
+    ) -> None:
+        voice_application = make_application(business_name="Maple & Slate Plumbing")
+        composed_app = create_application(tac_voice_app=voice_application.app)
+        form = {"CallSid": "CA-composed", "From": "+447700900004"}
+        signature = RequestValidator("test-auth-token-only").compute_signature(
+            "http://testserver/twiml", form
+        )
+
+        with TestClient(composed_app) as client:
+            self.assertEqual(client.get("/health").status_code, 200)
+            unsigned = client.post("/twiml", data=form)
+            self.assertGreaterEqual(unsigned.status_code, 400)
+            response = client.post(
+                "/twiml", data=form,
+                headers={"X-Twilio-Signature": signature},
+            )
+            browser_session = client.post("/browser/session", json={"sdp": "offer"})
+            with self.assertRaises(WebSocketDisconnect):
+                with client.websocket_connect("/ws"):
+                    pass
+
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertIn(
+            "This is an automated assistant for Maple &amp; Slate Plumbing.",
+            response.text,
+        )
+        self.assertEqual(browser_session.status_code, 401)
+        self.assertTrue(voice_application.registry.has_call("CA-composed"))
+        self.assertFalse(
+            any(getattr(route, "name", None) == "tac-voice" for route in main_app.routes)
+        )
+        voice_application.registry.close_call("CA-composed")
 
     async def test_stream_start_after_deadline_is_rejected_before_tac_state_creation(self) -> None:
         now = [10.0]
