@@ -111,6 +111,7 @@ class BackendTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(self.repo.leads["lead-1"]["address_text"])
         self.assertEqual(self.repo.leads["lead-1"]["problem_category"], "other")
         self.assertEqual(self.repo.leads["lead-1"]["problem_subcategory"], "unknown")
+        self.assertEqual(self.repo.leads["lead-1"]["urgency"], "emergency")
         sms = await self.backend.invoke("send_owner_sms", {
             "lead_id": "lead-1", "template": "owner_lead", "idempotency_key": "sms-emergency",
         })
@@ -145,6 +146,7 @@ class BackendTests(unittest.IsolatedAsyncioTestCase):
                                   safety_status="unknown", postcode_normalised=None, address_text=None,
                                   address_match_status="not_found", urgency="unknown")
         self.assertTrue((await self.backend.invoke("create_lead", request))["ok"])
+        self.assertEqual(self.repo.leads["lead-1"]["urgency"], "unknown")
 
     async def test_emergency_still_overrides_existing_priority(self):
         await self.backend.invoke("capture_problem", {
@@ -155,6 +157,14 @@ class BackendTests(unittest.IsolatedAsyncioTestCase):
         })
         self.assertTrue(result["safety_flag"])
         self.assertIs(self.backend.safety_status, SafetyStatus.EMERGENCY)
+        request = lead_arguments()
+        request["payload"].update(
+            raw_problem_text="\n".join(self.backend.utterances), safety_status="emergency",
+            urgency="urgent", postcode_normalised=None, address_text=None,
+            address_match_status="not_found",
+        )
+        self.assertTrue((await self.backend.invoke("create_lead", request))["ok"])
+        self.assertEqual(self.repo.leads["lead-1"]["urgency"], "emergency")
 
     async def asyncSetUp(self):
         self.problems = MemoryProblems()

@@ -266,7 +266,10 @@ class BackendTools:
                 "problem_category": self.problem_category,
                 "problem_subcategory": self.problem_subcategory,
             })
-            if self.priority and self.safety_status is SafetyStatus.SAFE:
+            if self.safety_status is SafetyStatus.EMERGENCY:
+                # Backend triage cannot be downgraded by the caller/model payload.
+                payload = payload.model_copy(update={"urgency": Urgency.EMERGENCY})
+            elif self.priority and self.safety_status is SafetyStatus.SAFE:
                 # Priority is a backend decision, independent of caller/model urgency.
                 payload = payload.model_copy(update={"urgency": Urgency.URGENT})
             request = request.model_copy(update={"payload": payload})

@@ -27,6 +27,8 @@
 
 **Offline lead follow-up authorization checkpoint (2026-10-02):** the per-call backend now accepts SMS queueing and callback escalation only for a lead ID acknowledged by that call after a successful audited `create_lead`. Shared-repository tests deny another call's lead ID; timeout and audit-failure tests deny follow-up until idempotent reconciliation succeeds. Acceptance: 225 tests ran (9 PostgreSQL integration tests skipped); compileall and diff check passed. Provider-runtime and real-line authorization remain unverified.
 
+**Offline emergency lead urgency checkpoint (2026-10-02):** when backend triage has marked a call `emergency`, `create_lead` now stores `urgency=emergency` despite a lower urgency in the voice payload. The safe priority and unknown-assessment cases retain their existing behavior. Acceptance: 225 tests ran (9 PostgreSQL integration tests skipped); compileall and diff check passed. No provider or live-line behavior is claimed.
+
 **Codex read order:** begin with the top of `CURRENT_TASK.md` and current Git state, then use this `BUILD_PLAN.md` for stage scope. Consult relevant `ARCHITECTURE.md` clauses as binding constraints and `HANDOVER.md` for business context. Historical task records do not override the active top section.
 
 **Owner safety-script review:** complete. The owner approved the five existing fixed scripts as written on 2026-10-01 and the exact `lockout_vulnerability` phrase and urgent transfer/callback route on 2026-10-02. The phrase is returned only when backend triage selects `lockout_vulnerability` and that ID is included in the per-call allow-list. This approval does not satisfy provider-runtime or real-line gates.

@@ -1,5 +1,24 @@
 # Current Task
 
+## Selected offline Stage 3 task: preserve emergency urgency on leads
+
+**Outcome:** When backend safety triage has reached `emergency`, persist `urgency=emergency` on the lead even if the voice payload proposes `routine`, `urgent`, or `unknown`. Keep the existing priority-only rule and the clause-7 payload shape.
+
+**Pre-edit scope:** `app/backend_tools.py`, `tests/test_backend_tools.py`, `tests/test_stage3_offline_rehearsal.py`, `CURRENT_TASK.md`, and `BUILD_PLAN.md`. Add the emergency override to the existing backend lead normalization, test a forged routine urgency and the priority/emergency interaction, and assert the integrated offline emergency lead is stored at emergency urgency.
+
+**Required checks:** `.venv\Scripts\python.exe -m unittest discover -s tests -v`, `.venv\Scripts\python.exe -m compileall -q app tests`, and `git diff --check`.
+
+**Boundaries:** No new urgency policy for safe, unknown, or safety-concern cases; no schema-field changes, provider request, credentials, server, phone call, transfer, deployment, pricing, booking, or phase-gate change. Preserve unrelated working-tree changes.
+
+### Completion record (2026-10-02)
+
+- `BackendTools.create_lead` now stores `urgency=emergency` whenever its own safety state is `emergency`, regardless of a lower urgency in the voice payload. The existing safe priority override to `urgent` is retained.
+- Extended backend tests to cover a routine emergency payload, an urgent priority-then-emergency payload, and the unchanged unknown-assessment case. The integrated offline rehearsal now checks that its forged routine urgency persists as emergency.
+- Checks: `.venv\Scripts\python.exe -m unittest discover -s tests -v` passed (225 tests ran; 9 PostgreSQL integration tests skipped); `.venv\Scripts\python.exe -m compileall -q app tests` passed; `git diff --check` passed with existing LF/CRLF normalization notices.
+- This is offline lead-state evidence. Provider-runtime and real-line gates remain open; no live call, transfer, pricing, or booking was enabled.
+
+---
+
 ## Selected offline Stage 3 task: bind lead follow-up actions to the call
 
 **Outcome:** Permit `send_owner_sms` and `escalate_to_human` only for a lead successfully created and acknowledged by this per-call backend. A lead ID from another call, even within the same business, must not authorize notification or callback. A timed-out write remains an unknown outcome until its idempotent retry succeeds.
