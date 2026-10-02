@@ -396,6 +396,9 @@ class _AudioForkWebSocket:
 class PerCallGPTLiveProviderConfig(GPTLiveProviderConfig):
     """TAC configuration selecting the call-isolated GPT-Live provider."""
 
+    # TAC's inherited field includes the credential in repr() and model_dump()
+    # by default. Keep it available to provider construction but out of output.
+    openai_api_key: str = Field(repr=False, exclude=True)
     call_registry: TwilioCallRegistry = Field(exclude=True, repr=False)
 
     @model_validator(mode="after")

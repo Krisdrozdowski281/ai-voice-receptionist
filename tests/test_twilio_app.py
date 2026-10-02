@@ -45,6 +45,15 @@ def make_application(*, business_name="Moss & Ember Heating", clock=lambda: 0.0)
 
 
 class TwilioApplicationFactoryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_provider_config_hides_api_key_from_repr_and_serialization(self) -> None:
+        application = make_application()
+        config = application.channel._provider.config
+        secret = "test-openai-key-only"
+
+        self.assertEqual(config.openai_api_key, secret)
+        self.assertNotIn(secret, repr(config))
+        self.assertNotIn("openai_api_key", config.model_dump())
+
     async def test_missing_or_blank_business_configuration_fails_closed(self) -> None:
         kwargs = {
             "tac": make_tac(),

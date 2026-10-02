@@ -1,5 +1,26 @@
 # Current Task
 
+## Selected Stage 4 offline security task: keep GPT-Live credentials out of config output
+
+**Outcome:** Prevent the app-owned TAC provider configuration from exposing its OpenAI API key through Pydantic `repr()` or `model_dump()`, while retaining the key for the provider adapter.
+
+**Finding:** In the locally installed TAC 2.5.0, `GPTLiveProviderConfig` inherits `openai_api_key` with default repr and serialization behavior. Inspecting the assembled project config confirmed the supplied key appeared in both outputs.
+
+**Pre-edit scope:** `app/twilio_call_context.py`, `tests/test_twilio_app.py`, `CURRENT_TASK.md`, and `BUILD_PLAN.md`. Override only the inherited API-key field metadata in `PerCallGPTLiveProviderConfig`; add a fake-key regression for repr, model serialization, and continued provider access. Do not edit vendor code or other credentials/config paths.
+
+**Required checks:** `.venv\\Scripts\\python.exe -m unittest discover -s tests -v`, `.venv\\Scripts\\python.exe -m compileall -q app tests`, and `git diff --check`.
+
+**Boundaries:** Offline configuration hardening only. No credential reading, provider request/session, server, phone call, transfer, deployment, pricing, booking, or gate change. Preserve unrelated working-tree changes.
+
+### Completion record (2026-10-02)
+
+- `PerCallGPTLiveProviderConfig` now overrides the inherited `openai_api_key` metadata to exclude it from repr and model serialization while leaving the value available to the provider.
+- Added regression coverage confirming provider access remains intact and the fake key is absent from `repr(config)` and `config.model_dump()`.
+- Checks: `.venv\\Scripts\\python.exe -m unittest discover -s tests -v` passed (230 tests ran; 9 PostgreSQL integration tests skipped); `.venv\\Scripts\\python.exe -m compileall -q app tests` passed; `git diff --check` passed with existing LF/CRLF notices.
+- No credential was read, and no provider session, server, or call was started. Runtime and real-line gates remain open.
+
+---
+
 ## Selected Stage 4 documentation task: refresh the Twilio GPT-Live compatibility evidence
 
 **Outcome:** Recheck the selected Twilio Agent Connect direct GPT-Live path against current official Twilio and OpenAI documentation. Record whether the specific GPT-Live provider path is now documented and keep runtime, real-line, and live-action checks explicitly open.
