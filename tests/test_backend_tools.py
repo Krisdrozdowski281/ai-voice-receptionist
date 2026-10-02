@@ -302,10 +302,26 @@ class BackendTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_scripts_require_explicit_approval_and_return_verbatim(self):
         request = {"safety_script_id": "gas_emergency"}
+        await self.backend.invoke("capture_problem", {"session_id": "s", "raw_text": "I smell gas"})
         self.assertEqual(await self.backend.invoke("get_safety_script", request), {"ok": False, "reason": "unavailable"})
         self.backend.approved_scripts = frozenset({"gas_emergency"})
         result = await self.backend.invoke("get_safety_script", request)
         self.assertEqual(result, {"ok": True, "script_text": "National Gas Emergency: 0800 111 999. Do not operate electrical switches."})
+
+    async def test_approved_script_is_unavailable_without_matching_triage_selection(self):
+        self.backend.approved_scripts = frozenset({"gas_emergency", "flooding"})
+        self.assertEqual(
+            await self.backend.invoke("get_safety_script", {"safety_script_id": "gas_emergency"}),
+            {"ok": False, "reason": "unavailable"},
+        )
+        await self.backend.invoke("capture_problem", {"session_id": "s", "raw_text": "I smell gas"})
+        self.assertEqual(
+            await self.backend.invoke("get_safety_script", {"safety_script_id": "flooding"}),
+            {"ok": False, "reason": "unavailable"},
+        )
+        self.assertTrue((await self.backend.invoke(
+            "get_safety_script", {"safety_script_id": "gas_emergency"},
+        ))["ok"])
 
     async def test_lockout_script_requires_per_call_approval_and_emergency_flow_stops(self):
         self.backend.approved_scripts = frozenset({

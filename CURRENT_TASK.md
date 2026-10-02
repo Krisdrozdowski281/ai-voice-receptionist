@@ -1,5 +1,24 @@
 # Current Task
 
+## Selected offline Stage 3 task: bind safety-script lookup to current triage
+
+**Outcome:** Return fixed safety wording only when its ID is both explicitly allow-listed for the call and the script currently selected by backend safety triage. This keeps the clause-8.5 script decision backend-owned across direct tool calls as well as the existing Twilio adapter.
+
+**Pre-edit scope:** `app/backend_tools.py`, `tests/test_backend_tools.py`, `CURRENT_TASK.md`, and `BUILD_PLAN.md`. Add the selected-script guard and regression/failure-path coverage for no selected script, a different approved script, and a matching approved script. Preserve the existing fixed wording and emergency latch.
+
+**Required checks:** `.venv\Scripts\python.exe -m unittest discover -s tests -v`, `.venv\Scripts\python.exe -m compileall -q app tests`, and `git diff --check`.
+
+**Boundaries:** No schema-field changes, new tools, script wording, provider requests, credentials, server, phone call, transfer, deployment, pricing, booking, or phase-gate changes. Preserve all unrelated working-tree changes.
+
+### Completion record (2026-10-02)
+
+- `BackendTools.get_safety_script` now requires the requested ID to equal the backend's current selected script and to appear in the per-call allow-list. Calls with no selected script or a different approved script return `unavailable`.
+- Added regression coverage for both denial paths and the matching approved script. Existing fixed wording and the Twilio adapter's backend-selected ID behavior are unchanged.
+- Checks: `.venv\Scripts\python.exe -m unittest discover -s tests -v` passed (224 tests ran; 9 PostgreSQL integration tests skipped); `.venv\Scripts\python.exe -m compileall -q app tests` passed; `git diff --check` passed with existing LF/CRLF normalization notices.
+- Offline evidence only. The provider-runtime, authentication/configuration, and real-line gates remain open.
+
+---
+
 ## Selected offline Stage 3 task: keep lead category backend-owned
 
 **Outcome:** Persist the category and subcategory most recently determined by backend problem classification when creating a lead. A later voice-tool payload must not replace them with a different, otherwise valid trade category. This implements the problem-classification ownership in `ARCHITECTURE.md` clauses 6 and 8.6 without changing the clause-7 tool shape.

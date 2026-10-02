@@ -179,7 +179,8 @@ class BackendTools:
         if tool == "validate_postcode":
             return handle_validate_postcode(request)
         if tool == "get_safety_script":
-            if request.safety_script_id not in self.approved_scripts:
+            if (request.safety_script_id != self.safety_script_id
+                    or request.safety_script_id not in self.approved_scripts):
                 return ToolFailure(reason=FailureReason.UNAVAILABLE)
             try:
                 return SafetyScriptResult(script_text=get_safety_script(request.safety_script_id))
