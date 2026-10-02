@@ -1,5 +1,23 @@
 # Current Task
 
+## Selected Stage 4 documentation task: refresh the Twilio GPT-Live compatibility evidence
+
+**Outcome:** Recheck the selected Twilio Agent Connect direct GPT-Live path against current official Twilio and OpenAI documentation. Record whether the specific GPT-Live provider path is now documented and keep runtime, real-line, and live-action checks explicitly open.
+
+**Pre-edit scope:** `STAGE_1_PROVIDER_RESEARCH.md`, `CURRENT_TASK.md`, and `BUILD_PLAN.md`. Add dated official source URLs and only the verified claims; revise stale ambiguity summaries and record current package-pin evidence. No application code, configuration, credentials, or runtime integration changes.
+
+**Required checks:** `.venv\\Scripts\\python.exe -m compileall -q app tests` is unnecessary for docs-only work; run `git diff --check` and review the complete scoped diff.
+
+**Boundaries:** Documentation and read-only source verification only. No provider request, API session, server, phone call, credentials, transfer, deployment, pricing, booking, or phase-gate completion claim. Preserve unrelated working-tree changes.
+
+### Completion record (2026-10-02)
+
+- Rechecked Twilio's official GPT-Live/TAC tutorial (published 2026-09-10) and OpenAI's current Live WebRTC API reference. Twilio documents `GPTLiveProvider`, package extras `server,gpt-live` (v2.4.0+), 8 kHz μ-law Media Streams, Responses delegation, signed inbound TwiML setup, and the default `/twiml` route. The checkout pins and locally has `twilio-agent-connect` 2.5.0.
+- This resolves the prior documentation-level ambiguity about whether TAC supports the selected direct GPT-Live phone path. Provider-runtime behavior, real-line audio and interruption handling, authentication/configuration review, failure recovery, and all live-call gates remain unverified.
+- No provider request, session, server, or call was made. Acceptance: `git diff --check`.
+
+---
+
 ## Approved Stage 3 task: add explicit TAC application composition
 
 **Outcome:** Add a dependency-injected `app.main` application factory that can explicitly mount the isolated TAC voice ASGI app at the root path. Keep the module-level default app unmounted and fail-closed. Record Stage 3 offline implementation status accurately and retain Stage 4 runtime/real-line gates.

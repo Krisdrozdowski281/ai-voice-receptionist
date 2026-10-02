@@ -57,9 +57,9 @@
 ### Twilio Agent Connect
 
 - Twilio describes Agent Connect as an SDK/middleware layer connecting LLM applications to Twilio Voice and messaging services.
-- Twilio’s OpenAI integration page explicitly describes direct GPT-Live-1 connection to Twilio’s voice network over WebSockets, with direct audio streaming and interruption handling.
-- Twilio’s Agent Connect documentation provides Python and TypeScript SDK entry points and a server installation extra, but the generic documentation does not establish a GPT-Live-specific package version.
-- The current Twilio Agent Connect Python repository describes its built-in voice handling as ConversationRelay-based and includes a ConversationRelay-only mode.
+- Twilio’s official 2026-09-10 Python tutorial explicitly documents `GPTLiveProvider` bridging Programmable Voice Media Streams directly to GPT-Live-1, with no custom WebSocket plumbing. It specifies Agent Connect 2.4.0+ with `server` and `gpt-live` extras, 8 kHz mu-law, Responses delegation, backend Python tools, and the default `/twiml` route: https://www.twilio.com/en-us/blog/developers/tutorials/integrations/tac-gpt-live-voice-ai-agent-python .
+- The tutorial distinguishes providers selected through the common `VoiceChannel`; the GPT-Live path is not the ConversationRelay path. The project pins `twilio-agent-connect[server,gpt-live]==2.5.0`, and the local virtual environment resolves 2.5.0.
+- OpenAI’s current Live WebRTC API reference documents session creation as `POST /v1/live/sessions` with `session` and `transport: {type: "webrtc", sdp: offer}` and a response containing an opaque `session.id` and `transport.sdp`: https://developers.openai.com/api/reference/python/resources/live/methods/create . This supports the separate browser-session adapter; it does not substitute for testing TAC phone calls.
 - Twilio’s UK voice guidance confirms inbound PSTN-to-Twilio calling is supported in the UK.
 - Twilio pricing is usage-based and country/number-type dependent; the project’s claimed UK inbound rate must not be hard-coded without checking the country-specific pricing response.
 
@@ -88,8 +88,8 @@
 ## Unknowns and risks
 
 1. The exact GPT-Live session and sideband request/response shapes must be taken from the current API reference during implementation; this document does not infer them from endpoint names.
-2. Twilio’s direct GPT-Live integration page and the generic Agent Connect SDK repository expose different apparent voice paths. It is unknown whether the GPT-Live direct path is the same product/package as the generic TAC VoiceChannel path.
-3. The exact Twilio Agent Connect package/version that supports `gpt-live-1` is not established by the reviewed official pages.
+2. Official documentation now establishes that TAC's `GPTLiveProvider` is the selected direct GPT-Live Media Streams path; the local package pin is 2.5.0. Runtime behaviour with this application's configuration remains unverified.
+3. The exact resolved version is pinned locally as 2.5.0, but the official tutorial gives a lower bound (2.4.0+) rather than a specific certification of 2.5.0 against this application's complete call flow.
 4. The exact LiveKit package/version and configuration that supports GPT-Live, rather than only OpenAI Realtime, is not established by the reviewed official pages.
 5. Neither candidate has yet been tested for this project’s required server-side tool-control path, call termination behavior, timeout behavior, or duplicate-event handling.
 6. LiveKit adds a SIP/room/agent path; Twilio direct Agent Connect may reduce custom audio plumbing, but the direct GPT-Live compatibility boundary must be demonstrated.
@@ -100,12 +100,12 @@
 
 | Criterion | Twilio Agent Connect | LiveKit |
 |---|---|---|
-| Official GPT-Live evidence | Strong direct statement: Twilio documents direct GPT-Live-1 voice integration | LiveKit now documents a GPT-Live-specific plugin, including `GPTLiveModel`, delegation, and interruption semantics |
-| Phone path | Twilio PSTN/Voice path; direct-audio claim requires proof against the TAC SDK path | SIP provider to LiveKit telephony/room, then agent integration |
+| Official GPT-Live evidence | Twilio documents `GPTLiveProvider` over Programmable Voice Media Streams with GPT-Live-1 | LiveKit documents a GPT-Live-specific plugin, including `GPTLiveModel`, delegation, and interruption semantics |
+| Phone path | TAC `GPTLiveProvider` over Twilio Programmable Voice Media Streams; runtime remains unverified | SIP provider to LiveKit telephony/room, then agent integration |
 | Interruption behavior | Twilio documents native interruption/barge-in behavior for the OpenAI integration | The GPT-Live guide documents model-controlled barge-in; phone-line behavior still requires runtime testing |
 | Custom audio plumbing | Potentially lower if the direct GPT-Live path is the supported path | More components and lifecycle boundaries to validate |
 | Architecture fit | Good only if direct GPT-Live audio and server-side backend control are proven; ConversationRelay path is not accepted by default | Potentially fit, but GPT-Live-specific package/path must be proven before selection |
-| Main risk | Product/package ambiguity between direct GPT-Live integration and generic ConversationRelay-based TAC | Exact resolved package version and Twilio SIP/runtime behavior still require the bridge gate |
+| Main risk | Runtime, real-line audio, interruptions, lifecycle, recovery, and app-specific configuration remain unverified | Exact resolved package version and Twilio SIP/runtime behavior still require the bridge gate |
 
 ## Transport decision
 
@@ -136,7 +136,7 @@ Stage 1 completion record:
 - Twilio UK inbound capability and current country-specific pricing verified.
 - Scheduling-provider availability, booking, conflict, and retry behavior verified before any booking code.
 - Twilio Agent Connect and LiveKit comparison completed.
-- One transport selected: Twilio Agent Connect direct GPT-Live integration. The exact provider-supported package/version and runtime path remain an explicit pre-bridge verification item because the official sources reviewed do not establish them without a live/provider test.
+- One transport selected: Twilio Agent Connect direct GPT-Live integration. The current Twilio tutorial establishes the provider path and a 2.4.0+ SDK floor; this checkout pins 2.5.0. Runtime path and app-specific behavior remain explicit pre-bridge verification items.
 - Documentation evidence supports the direct-audio and interruption claims; runtime routine-call, interruption, disconnect, timeout, duplicate-event, and backend-tool-control tests remain pre-bridge acceptance tests.
 - No application code, credentials, account creation, purchases, or paid services are introduced in Stage 1.
 - A human reviews the transport evidence before Stage 2 begins.
