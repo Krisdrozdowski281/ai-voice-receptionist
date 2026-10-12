@@ -227,7 +227,7 @@ Twilio (UK number)
 
 **Total infrastructure at launch:** ~£20 to £40 per month.
 
-**AI coding agents:** Codex is the sole active implementer and orchestrator (see `AGENTS.md`). Earlier Qwen, Gemini and DeepSeek work is historical.
+**AI coding agents:** Codex and Claude are the only active orchestrators and implementers (see `AGENTS.md`). Qwen, DeepSeek and Gemini are out of the project; this plan was originally authored by DeepSeek 4.1, and earlier work by those tools is historical.
 
 ---
 

@@ -130,11 +130,11 @@ Latest local continuation: Stage 2 local backend implementation and acceptance c
 ## Working rules
 
 - One agent edits at a time.
-- Codex implements, tests, verifies vendors, reviews, and orchestrates the current build. Older Qwen/DeepSeek handoff records are historical only.
+- Codex and Claude are the only active orchestrators and implementers; they implement, test, verify vendors, review and orchestrate the build. Qwen and DeepSeek are out of the project, and their older handoff records are historical only (the original plan was authored by DeepSeek 4.1).
 - Every completed stage must have recorded test evidence before the next stage begins.
 - After Codex's review and acceptance checks pass, Codex commits each significant completed checkpoint in scope and pushes it to the verified GitHub remote before continuing.
 - Before pushing, verify the repository root, branch/upstream, remote URL, and target; keep unrelated work out of the stage commit. Do not force-push or rewrite history.
-- Codex may choose the next bounded, offline task within the approved stage after acceptance, while preserving owner and phase gates. Do not run the guarded Cline closeout unless explicitly requested.
+- Codex or Claude may choose the next bounded, offline task within the approved stage after acceptance, while preserving owner and phase gates. Do not run the guarded Cline closeout unless explicitly requested.
 - Never place secrets in the repository or in prompts.
 
 ## Historical automated handoff record: receptionist wording
