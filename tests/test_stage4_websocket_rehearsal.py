@@ -1,5 +1,5 @@
 # Layer: backend/provider integration tests. Verifies ARCHITECTURE.md clauses
-# 6.1, 6.2, 7 and 9 using in-process ASGI and fake wire transports only.
+# 6.1, 6.2, 7, 8.8, 8.9 and 9 using in-process ASGI and fake wire transports only.
 """Signed WebSocket stream lifecycle through the installed TAC handler."""
 
 from __future__ import annotations
@@ -24,7 +24,9 @@ from app.twilio_receptionist_copy import build_receptionist_copy
 from app.twilio_transcript import OpenAIRealtimeConnectionFactory, TRANSCRIPTION_WEBSOCKET_URL
 from app.twilio_voice_config import build_tac_voice_config
 from app.voice_credentials import load_voice_credentials
-from tests.test_backend_tools import FixedAssessor, MemoryAudit, MemoryProblems, MemoryRepository
+from tests.test_backend_tools import (
+    FixedAssessor, MemoryAudit, MemoryProblems, MemoryRepository, lead_arguments,
+)
 from tests.test_twilio_voice_config import FAKE_TWILIO
 from tests.test_voice_credentials import FAKE_ENV
 
@@ -207,6 +209,210 @@ class Stage4WebSocketRehearsalTests(unittest.TestCase):
         self.assertTrue(self.transcripts[0].closed)
         self.assertTrue(sidecar._task.done())
         self.fallback.assert_not_awaited()
+
+    def call_tool(self, client, websocket, tool, arguments, label, *, duplicate=False) -> dict:
+        """Dispatch real provider events; audio is a barrier after all copies."""
+        event = {"type": "response.event", "event": {
+            "type": "response.output_item.done", "item": {
+                "type": "function_call", "status": "completed", "id": f"item-{label}",
+                "call_id": f"tool-{label}", "name": tool, "arguments": json.dumps(arguments),
+            },
+        }}
+        client.portal.call(self.models[0].emit, event)
+        if duplicate:
+            client.portal.call(self.models[0].emit, event)
+        client.portal.call(self.models[0].emit, {"type": "session.output_audio.delta",
+                                               "delta": ASSISTANT_AUDIO})
+        self.assertEqual(client.portal.call(self.receive_output, websocket), {
+            "event": "media", "streamSid": "MZ-offline-stream",
+            "media": {"payload": ASSISTANT_AUDIO},
+        })
+        outputs = [e for e in self.models[0].sent if e["type"] == "response.item.create"
+                   and e["item"]["call_id"] == f"tool-{label}"]
+        self.assertEqual(len(outputs), 1, "each delegation must return exactly one result")
+        return json.loads(outputs[0]["item"]["output"])
+
+    def capture_for_callback(self, client, websocket, call_sid) -> None:
+        self.send_caller_audio(client, websocket, call_sid)
+        captured = self.call_tool(client, websocket, "capture_problem", {
+            "raw_text": "model-generated summary", "session_id": "CA-forged",
+        }, "problem")
+        self.assertTrue(captured["ok"])
+        self.assertFalse(captured["safety_flag"])
+        self.assertEqual(captured["raw_text"], CALLER_TEXT)
+
+    def callback_lead_arguments(self) -> dict:
+        arguments = lead_arguments("offline-lead")
+        arguments["payload"].update(
+            session_id="CA-forged", raw_problem_text="model-generated summary",
+            caller_phone="+447700900999", caller_name="Fictional Caller",
+            problem_category="locksmith", problem_subcategory="lockout",
+            postcode_normalised=None, address_text=None, address_match_status="not_found",
+        )
+        return arguments
+
+    def notification_arguments(self) -> dict:
+        return {"lead_id": "offline-lead", "template": "lead_created",
+                "idempotency_key": "offline-notification"}
+
+    def test_manual_callback_flow_commits_once_and_notification_stays_pending(self) -> None:
+        call_sid = "CA-callback-flow"
+        with TestClient(self.host) as client:
+            self.register_inbound(client, call_sid)
+            with client.websocket_connect("/ws", headers=self.headers("/ws")) as websocket:
+                self.start_stream(client, websocket, call_sid)
+                sidecar = self.voice.registry._calls[call_sid].transcript_sidecar
+                self.capture_for_callback(client, websocket, call_sid)
+                for attempt in range(2):
+                    self.assertEqual(self.call_tool(client, websocket, "validate_postcode", {
+                        "postcode_raw": "unknown postcode",
+                    }, f"postcode-{attempt}"), {"ok": False, "reason": "invalid_input"})
+                repository = self.backends[call_sid].repository
+                with patch.object(repository, "create_lead", wraps=repository.create_lead) as create:
+                    for label in ("lead", "lead-reconcile"):
+                        self.assertEqual(self.call_tool(client, websocket, "create_lead",
+                            self.callback_lead_arguments(), label, duplicate=True),
+                            {"ok": True, "lead_id": "offline-lead"})
+                    self.assertEqual(create.await_count, 2)
+                self.assertEqual(len(repository.leads), 1)
+                stored = repository.leads["offline-lead"]
+                self.assertEqual(stored["session_id"], call_sid)
+                self.assertEqual(stored["raw_problem_text"], CALLER_TEXT)
+                self.assertEqual(stored["caller_phone"], "+447700900123")
+                self.assertEqual((stored["problem_category"], stored["problem_subcategory"]),
+                                 ("plumbing", "tap"))
+                self.assertEqual(stored["caller_name"], "Fictional Caller")
+                self.assertEqual(stored["source"], "after_hours")
+                self.assertEqual(stored["consent_status"], "not_asked")
+                self.assertIsNone(stored["postcode_normalised"])
+                self.assertIsNone(stored["address_text"])
+                self.assertIsNone(stored["address_uprn"])
+                with patch.object(repository, "enqueue_sms", wraps=repository.enqueue_sms) as enqueue:
+                    for label in ("notification", "notification-reconcile"):
+                        self.assertEqual(self.call_tool(client, websocket, "send_owner_sms",
+                            self.notification_arguments(), label, duplicate=True),
+                            {"ok": True, "delivery_status": "pending", "delivered_at": None})
+                    self.assertEqual(enqueue.await_count, 2)
+                self.assertEqual(len(repository.sms), 1)
+                self.assertEqual(self.call_tool(client, websocket, "escalate_to_human", {
+                    "lead_id": "offline-lead", "reason": "postcode capture failed twice",
+                }, "callback"), {"ok": True, "method": "callback"})
+                self.assertEqual([e[1] for e in self.audits[call_sid].events], [
+                    "capture_problem", "validate_postcode", "validate_postcode",
+                    "create_lead", "create_lead", "send_owner_sms", "send_owner_sms",
+                    "escalate_to_human",
+                ])
+                websocket.send_json({"event": "stop"})
+                self.assert_retired(client, call_sid, sidecar)
+                self.assertEqual(len(repository.leads), 1)
+                self.assertEqual(len(repository.sms), 1)
+
+    def test_failed_lead_commit_does_not_authorize_notification_or_callback(self) -> None:
+        call_sid = "CA-failed-lead"
+        with TestClient(self.host) as client:
+            self.register_inbound(client, call_sid)
+            with client.websocket_connect("/ws", headers=self.headers("/ws")) as websocket:
+                self.start_stream(client, websocket, call_sid)
+                sidecar = self.voice.registry._calls[call_sid].transcript_sidecar
+                self.capture_for_callback(client, websocket, call_sid)
+                repository = self.backends[call_sid].repository
+                with patch.object(repository, "create_lead", side_effect=OSError("private storage detail")) as create:
+                    self.assertEqual(self.call_tool(client, websocket, "create_lead",
+                        self.callback_lead_arguments(), "lead", duplicate=True),
+                        {"ok": False, "reason": "unavailable"})
+                    self.assertEqual(create.await_count, 1)
+                with patch.object(repository, "enqueue_sms", wraps=repository.enqueue_sms) as enqueue:
+                    self.assertEqual(self.call_tool(client, websocket, "send_owner_sms",
+                        self.notification_arguments(), "notification"),
+                        {"ok": False, "reason": "not_found"})
+                    enqueue.assert_not_awaited()
+                self.assertEqual(self.call_tool(client, websocket, "escalate_to_human", {
+                    "lead_id": "offline-lead", "reason": "manual callback",
+                }, "callback"), {"ok": False, "reason": "not_found"})
+                self.assertEqual(repository.leads, {})
+                self.assertEqual(repository.sms, {})
+                self.assertNotIn("private storage detail", json.dumps(self.models[0].sent))
+                websocket.send_json({"event": "stop"})
+                self.assert_retired(client, call_sid, sidecar)
+
+    def test_committed_lead_with_failed_audit_requires_acknowledged_reconciliation(self) -> None:
+        call_sid = "CA-lead-audit-failed"
+        with TestClient(self.host) as client:
+            self.register_inbound(client, call_sid)
+            with client.websocket_connect("/ws", headers=self.headers("/ws")) as websocket:
+                self.start_stream(client, websocket, call_sid)
+                sidecar = self.voice.registry._calls[call_sid].transcript_sidecar
+                self.capture_for_callback(client, websocket, call_sid)
+                repository = self.backends[call_sid].repository
+                with patch.object(repository, "create_lead", wraps=repository.create_lead) as create:
+                    with patch.object(self.audits[call_sid], "record", side_effect=OSError("private audit detail")):
+                        self.assertEqual(self.call_tool(client, websocket, "create_lead",
+                            self.callback_lead_arguments(), "lead", duplicate=True),
+                            {"ok": False, "reason": "unavailable"})
+                    self.assertEqual(create.await_count, 1)
+                    self.assertIn("offline-lead", repository.leads)
+                    with patch.object(repository, "enqueue_sms", wraps=repository.enqueue_sms) as enqueue:
+                        self.assertEqual(self.call_tool(client, websocket, "send_owner_sms",
+                            self.notification_arguments(), "notification-before-reconcile"),
+                            {"ok": False, "reason": "not_found"})
+                        enqueue.assert_not_awaited()
+                    self.assertEqual(self.call_tool(client, websocket, "escalate_to_human", {
+                        "lead_id": "offline-lead", "reason": "manual callback",
+                    }, "callback-before-reconcile"), {"ok": False, "reason": "not_found"})
+                    self.assertEqual(self.call_tool(client, websocket, "create_lead",
+                        self.callback_lead_arguments(), "lead-reconcile", duplicate=True),
+                        {"ok": True, "lead_id": "offline-lead"})
+                    self.assertEqual(create.await_count, 2)
+                self.assertEqual(len(repository.leads), 1)
+                self.assertEqual(self.call_tool(client, websocket, "send_owner_sms",
+                    self.notification_arguments(), "notification-after-reconcile"),
+                    {"ok": True, "delivery_status": "pending", "delivered_at": None})
+                self.assertEqual(len(repository.sms), 1)
+                self.assertNotIn("private audit detail", json.dumps(self.models[0].sent))
+                websocket.send_json({"event": "stop"})
+                self.assert_retired(client, call_sid, sidecar)
+
+    def test_unknown_notification_enqueue_reconciles_without_duplicate_or_auto_replay(self) -> None:
+        call_sid = "CA-notification-unknown"
+        with TestClient(self.host) as client:
+            self.register_inbound(client, call_sid)
+            with client.websocket_connect("/ws", headers=self.headers("/ws")) as websocket:
+                self.start_stream(client, websocket, call_sid)
+                sidecar = self.voice.registry._calls[call_sid].transcript_sidecar
+                self.capture_for_callback(client, websocket, call_sid)
+                self.assertEqual(self.call_tool(client, websocket, "create_lead",
+                    self.callback_lead_arguments(), "lead"),
+                    {"ok": True, "lead_id": "offline-lead"})
+                repository = self.backends[call_sid].repository
+                original_enqueue = repository.enqueue_sms
+                attempts = 0
+
+                async def uncertain_enqueue(request):
+                    nonlocal attempts
+                    attempts += 1
+                    result = await original_enqueue(request)
+                    if attempts == 1:
+                        # Simulate a committed queue write with a lost response.
+                        raise OSError("private enqueue response detail")
+                    return result
+
+                with patch.object(repository, "enqueue_sms", side_effect=uncertain_enqueue) as enqueue:
+                    self.assertEqual(self.call_tool(client, websocket, "send_owner_sms",
+                        self.notification_arguments(), "notification", duplicate=True),
+                        {"ok": False, "reason": "unavailable"})
+                    self.assertEqual(enqueue.await_count, 1)
+                    self.assertEqual(len(repository.sms), 1)
+                    self.assertEqual(self.call_tool(client, websocket, "send_owner_sms",
+                        self.notification_arguments(), "notification-reconcile", duplicate=True),
+                        {"ok": True, "delivery_status": "pending", "delivered_at": None})
+                    self.assertEqual(enqueue.await_count, 2)
+                self.assertEqual(len(repository.leads), 1)
+                self.assertEqual(len(repository.sms), 1)
+                self.assertNotIn("private enqueue response detail", json.dumps(self.models[0].sent))
+                websocket.send_json({"event": "stop"})
+                self.assert_retired(client, call_sid, sidecar)
+                self.assertEqual(len(repository.leads), 1)
+                self.assertEqual(len(repository.sms), 1)
 
     def test_signed_stream_routes_audio_tools_and_stop_cleanup(self) -> None:
         call_sid = "CA-websocket-stop"

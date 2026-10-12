@@ -1,5 +1,27 @@
 # Current Task
 
+## Selected Stage 4 offline lead-flow task: capture, commit and owner notification
+
+**Outcome:** Rehearse the first-pilot manual-callback path through signed inbound HTTP/WebSocket requests and the installed TAC stream handler. Capture trusted completed caller text, reject two invalid postcode attempts, save a nullable-address callback lead, queue owner notification and return the backend-selected callback route. Verify duplicate events and idempotent retries, failed lead persistence, a committed lead whose audit fails, and unknown notification-enqueue outcomes without false success or automatic replay.
+
+**Pre-edit scope:** `tests/test_stage4_websocket_rehearsal.py`, `CURRENT_TASK.md`, `BUILD_PLAN.md`, and the current checkpoint section of `HANDOVER.md`. Reuse real local signature/adapter/tool/lifecycle code with fake wire sockets, telemetry and in-memory storage. Expand application scope only after a regression demonstrates a defect, and record the expansion before application edits.
+
+**Required checks:** `.venv\Scripts\python.exe -m unittest tests.test_stage4_websocket_rehearsal -v`, `.venv\Scripts\python.exe -m unittest discover -s tests -v`, `.venv\Scripts\python.exe -m compileall -q app tests`, and `git diff --check`. Review/commit/push only scoped files after acceptance.
+
+**Boundaries:** Stage 4 offline work only. Fake credentials, fictional business/call/phone/stream IDs, synthetic audio, scripted completed transcription, fake model/transcription sockets and memory repositories. No actual credentials or `.env` reading, provider/telemetry request, listener, real call, deployment, production migration, live SMS/transfer, pricing/booking, RAG, installs or phase-gate change. Pending notification is not sent/delivered; memory persistence is not production durability. Preserve unrelated local changes.
+
+### Completion record (2026-10-12)
+
+- Accepted as an offline checkpoint within Stage 4. Four new tests dispatch completed provider tool events through the real signed ASGI WebSocket, installed TAC handler, per-call session/context and backend tools. External sockets/telemetry, classification and persistence use fakes. No application change was required by these checks.
+- The manual-callback rehearsal captures scripted completed problem text, rejects two invalid postcode attempts, creates a lead with explicit null postcode/address/UPRN, queues one pending owner notification and obtains the backend-selected callback route. Signed inbound CallSid/phone and backend problem text/classification override forged model fields. Caller name, urgency, source and consent are scripted tool inputs; this does not establish real speech extraction or caller confirmation.
+- Duplicate event copies execute once and produce one result. Fresh delegations retrying the same lead/notification keys reconcile to one fake stored lead and queue entry. Queueing returns `pending` with no delivered timestamp. Normal stream stop retires transport/session state while fake stored business data remains.
+- A failed lead write returns a sanitized failure and permits neither notification nor callback. A lead committed before audit failure also returns failure and permits no follow-up until a fresh audited retry acknowledges the same lead. An enqueue that commits but loses its response returns failure without automatic replay; an explicit retry with the same key returns the existing pending entry. Private failure details do not reach model results.
+- Changed files: `tests/test_stage4_websocket_rehearsal.py`, `CURRENT_TASK.md`, `BUILD_PLAN.md`, and `HANDOVER.md`. No application/vendor files or dependencies changed.
+- Checks: `.venv\Scripts\python.exe -m unittest tests.test_stage4_websocket_rehearsal -v` passed (12 tests); `.venv\Scripts\python.exe -m unittest discover -s tests -v` passed (267 tests ran: 258 passed, 9 PostgreSQL integration tests skipped); `.venv\Scripts\python.exe -m compileall -q app tests` and `git diff --check` passed. The installed Token Optimizer `codex_doctor.py --project "D:\Dev Files\AI Voice receptionist"` reported 11 OK, 3 WARN, 0 FAIL; no hooks/settings changes.
+- Actual credential provisioning, public ingress, real provider sessions/recovery, disclosure playback, real-line audio/latency/interruption, production persistence and actual SMS delivery remain unverified. Stage 4 remains open; Stage 5 is not started. No provider/telemetry request, listener, real call, paid action or deployment occurred. Unrelated working-tree files remain outside this checkpoint.
+
+---
+
 ## Selected Stage 4 offline ownership task: reject duplicate and switched streams
 
 **Outcome:** Verify an active signed inbound CallSid has one stream owner. Rehearse a second authenticated socket claiming that CallSid, a repeated start on the same socket, and a start switching the socket to another pending CallSid. Rejected attempts must not replace provider state or start another model/transcription connection; unrelated pending context must remain isolated.

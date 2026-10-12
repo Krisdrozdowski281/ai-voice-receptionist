@@ -49,6 +49,14 @@ The local call registry now admits one stream owner for an active signed CallSid
 
 Acceptance on 2026-10-12: 8 WebSocket tests and 20 combined adapter tests passed; the full suite ran 263 tests (254 passed, 9 PostgreSQL integration tests skipped), with compileall and diff checks passing. All external sockets/telemetry and persistence were fakes. This is local process evidence; actual ingress, provider runtime, real-line and production database behavior remain unverified. We remain in Stage 4, and Stage 5 requires live acceptance. See the top `CURRENT_TASK.md` record for changed files and exact commands.
 
+### Offline lead-flow checkpoint
+
+Four additional signed WebSocket rehearsals now cover the first-pilot manual-callback path through the existing provider/session/backend code. Completed scripted problem text is captured, two invalid postcode attempts lead to an explicit nullable-address lead, owner notification stays pending, and the backend returns callback routing. Signed inbound caller identity and backend classification replace forged model fields. Duplicate events execute once; fresh delegations with the same business keys reconcile to one fake lead and notification entry.
+
+Failure checks prevent notification/callback after failed lead persistence or a committed lead whose audit failed, until an explicit audited lead retry succeeds. A committed notification enqueue with a lost response returns failure; an explicit retry reconciles the existing pending entry without automatic replay or duplicate queueing. No application code changed.
+
+Acceptance on 2026-10-12: 12 WebSocket tests passed; the full suite ran 267 tests (258 passed, 9 PostgreSQL integration tests skipped), with compileall and diff checks passing. Classification, sockets, telemetry and persistence were fakes; caller-name/consent/source inputs were scripted. This verifies local orchestration, not real speech extraction, caller confirmation, production durability or SMS delivery. All Stage 4 live gates remain open and Stage 5 is not started. See the top `CURRENT_TASK.md` record for exact scope/checks.
+
 ---
 
 ## 1. Executive summary
