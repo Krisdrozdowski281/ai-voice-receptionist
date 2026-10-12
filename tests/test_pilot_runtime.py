@@ -195,6 +195,61 @@ class PilotRuntimeTests(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn("fake-private-unselected-setting", str(caught.exception))
         self.db_connect.assert_not_called()
 
+    async def test_explicit_openai_assessor_persists_backend_category_and_raw_text(self):
+        import json
+        from unittest.mock import Mock
+        from app.openai_problem_assessor import OpenAIProblemAssessor
+        from tests.test_openai_problem_assessor import parsed_response
+        from tests.test_backend_tools import lead_arguments
+        client = Mock()
+        client.with_options.return_value = client
+        client.responses.parse = AsyncMock(return_value=parsed_response())
+        runtime = self.build_runtime(assessor=OpenAIProblemAssessor(client, model="test-model-only"))
+        backend = runtime.backend_for_call("s")
+        request = lead_arguments()
+        raw = request["payload"]["raw_problem_text"]
+        captured = await backend.invoke("capture_problem", {"session_id": "s", "raw_text": raw})
+        self.assertFalse(captured["safety_flag"])
+        request["payload"].update(problem_category="locksmith", problem_subcategory="lockout")
+        self.cursor.fetchone.return_value = ("lead-accepted",)
+        created = await backend.invoke("create_lead", request)
+        self.assertEqual(created, {"ok": True, "lead_id": "lead-accepted"})
+        write = next(call for call in self.cursor.execute.call_args_list if call.args[0].startswith("INSERT INTO leads"))
+        stored = json.loads(write.args[1][-1])
+        self.assertEqual((stored["problem_category"], stored["problem_subcategory"]), ("plumbing", "tap"))
+        self.assertEqual(stored["raw_problem_text"], raw)
+        self.assertEqual(self.connection.commit.call_count, 3)
+
+    async def test_explicit_twilio_adapter_worker_pass_commits_marker_before_fake_request(self):
+        from types import SimpleNamespace
+        from app.twilio_owner_sms import TwilioOwnerSmsProvider
+        from tests.test_twilio_owner_sms import ACCOUNT, message, owner_config
+        from tests.test_backend_tools import lead_arguments
+        lead_id = "00000000-0000-0000-0000-000000000001"
+        self.cursor.fetchall.return_value = [("sms-key",)]
+        self.cursor.fetchone.side_effect = [
+            (lead_id, "owner_lead", 1),
+            (lead_id, "owner_lead", lead_arguments()["payload"], None, None),
+            ("sms-key",), ("sms-key",), (0,),
+        ]
+        async def create(**arguments):
+            self.assertEqual(self.connection.commit.call_count, 4)
+            self.assertIn("dispatch_started_at=CURRENT_TIMESTAMP", self.cursor.execute.call_args.args[0])
+            return message()
+        transport = SimpleNamespace(create=AsyncMock(side_effect=create), fetch=AsyncMock())
+        provider = TwilioOwnerSmsProvider(self.runtime.repository, transport, config=owner_config(), account_sid=ACCOUNT)
+        service = self.runtime.notification_service(provider)
+        self.db_connect.assert_not_called()
+        result = await service.run_once(limit=1)
+        self.assertEqual((result.queue_available, result.attempted, result.processing_errors, result.overdue),
+                         (True, 1, 0, 0))
+        transport.create.assert_awaited_once()
+        transport.fetch.assert_not_awaited()
+        self.assertEqual(self.connection.commit.call_count, 7)
+        finished = next(call for call in self.cursor.execute.call_args_list if "SET delivery_status=%s" in call.args[0])
+        self.assertEqual(finished.args[1][0], "pending")
+        self.assertIsNone(finished.args[1][1])
+
 
 if __name__ == "__main__":
     unittest.main()

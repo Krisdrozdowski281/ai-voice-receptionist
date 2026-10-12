@@ -53,7 +53,36 @@ This command builds no provider clients, mounts no routes and starts no server/c
 
 Acceptance on 2026-10-12: runtime tests (11), notification tests (10), repository tests (14) and real PostgreSQL integration tests (10) passed; the final full suite passed **305 tests with zero skips**, plus compileall/diff checks. SQL ran on cached PostgreSQL 17.11 in a new network-isolated, tmpfs-only container with no ports/volumes; the task-created container was removed afterward. DB-API, Redis and provider boundaries still use fakes; actual project PostgreSQL/Redis drivers are absent. No drivers were installed, real credentials read, provider requested, SMS/call made or production schema applied.
 
-See `STAGE_4_ACCEPTANCE.md` for the observed gate matrix, next offline provider-adapter batch and the proposed three-call acceptance package. That proposal grants no live approval. Stage 4 remains open; Stage 5 is not started. The owner requested larger work batches on 2026-10-12; continue coherent offline integration batches and commit/push after their combined acceptance, without routine approval stalls.
+See `STAGE_4_ACCEPTANCE.md` for the current gate matrix, remaining setup work and the proposed three-call acceptance package. That proposal grants no live approval. Stage 4 remains open; Stage 5 is not started. The owner requested larger work batches on 2026-10-12; continue coherent offline integration batches and commit/push after their combined acceptance, without routine approval stalls.
+
+### Classification and owner SMS provider-adapter batch
+
+`OpenAIProblemAssessor(explicit_async_client, model=approved_backend_model)` implements the existing assessor boundary with Responses structured output and the existing `Classification` contract. The model is required and has no default. Raw caller text remains the user input; configured categories/subcategories live in backend instructions, and deterministic safety still runs first in `BackendTools`. The adapter disables SDK retries and stored Responses, uses a three-second timeout, and fails to unknown on refused/incomplete/malformed output or unavailable providers. It does not start a request at construction.
+
+`OwnerSmsConfig` contains a business name, secret E.164 owner/sender numbers and an explicit `owner_lead` template allow-list. The proposed wording is:
+
+```text
+[Business]: callback lead
+Urgency: routine; safety: safe
+Caller: Not supplied
+Callback: [stored caller phone]
+Postcode: [stored postcode, or Not captured]
+Address: [stored address, or Not captured]
+Problem: [stored raw problem, whitespace normalized and cropped for SMS]
+Lead: [durable lead ID]
+```
+
+Urgency/safety labels use the validated stored values; unresolved fields remain explicit. Caller fields are single-line/bounded, and the full raw text remains unchanged in PostgreSQL. This is a concrete wording proposal awaiting owner review before live sends; it does not grant permission to use an actual recipient or number. SMS segmentation/cost and actual delivery are unverified.
+
+`TwilioSmsTransport` requires an explicitly constructed installed SDK client with `AsyncTwilioHttpClient(pool_connections=False, timeout=3)` and no retry wrapper. It checks the client again before each send/fetch and enforces that deadline itself: the installed SDK forwards timeout=None on these operations. A hanging-request regression verifies cancellation. `TwilioOwnerSmsProvider(runtime.repository, transport, config=approved_owner_sms_config, account_sid=approved_account_sid)` implements the existing SMS provider boundary. Construct it explicitly, then use the existing `runtime.notification_service(provider)`; construction starts nothing. A real `run_once` remains a separately approved provider action.
+
+Apply schema version 001 then the unapplied `app/stage4_sms_dispatch.sql` version-002 proposal only on an approved staging database. The application never applies either file. The dispatch adapter requires an active lease and unexpired business-scoped lead, commits a one-use marker before submitting, validates message SID/account/owner/sender/direction and saves the SID for status reconciliation. Known SIDs are fetched before any subsequent action; even known failed/undelivered messages are not automatically recreated. A marker without SID is unknown, not absent, and needs verified manual reconciliation. A lost response/SID-write failure can therefore leave an unresolved notification; no recovery UI or signed SMS status callback is implemented. Do not clear markers to retry unknown sends.
+
+Queued/accepted/sending/sent results map to pending. Only delivered maps to delivered, with the UTC time the backend observed confirmation; the API's date_sent is not used as delivery time. Unknown/new status, failed fetch, malformed SID or changed message identity cannot produce an absent/delivered claim. Reference persistence accepts late responses after lease expiry and refuses replacement with another SID; normal worker completion preserves an already saved SID. Explicit passes are bounded; live scheduling/polling limits remain to be reviewed.
+
+Official shapes checked on 2026-10-12: [OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs?api-mode=responses) and [Twilio Message resource](https://www.twilio.com/docs/messaging/api/message-resource), plus the installed OpenAI 3.22.1/Twilio 9.11.2 signatures and behavior through fake HTTP transports. No authenticated provider request occurred. Acceptance: **358 tests passed, zero skips**, including 15 real SQL tests and eight installed-SDK tests; compileall/diff checks passed. SQL ran only on cached PostgreSQL 17.11 in the inspected isolated tmpfs test container, removed afterward. Actual Python database/Redis drivers are still absent.
+
+The next coherent Stage 4 batch is explicit driver/host setup, actual storage validation, retention/monitoring and manual unknown-SMS recovery. Installation/staging schema setup requires explicit approval; real credentials, selected model/owner SMS wording, public ingress and phone acceptance remain open. Stage 5 is not started. No provider action, deployment or pilot launch is authorized by this checkpoint.
 
 ### Offline failure recovery checkpoint
 

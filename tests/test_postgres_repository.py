@@ -124,6 +124,67 @@ class PostgresRepositoryTests(unittest.IsolatedAsyncioTestCase):
                 await self.repo.due_sms_keys(limit)
         self.connection.cursor.assert_not_called()
 
+    async def test_sms_context_reads_scoped_unexpired_lead_and_validates_payload(self):
+        from datetime import datetime, timezone
+        payload = lead_arguments()["payload"]
+        self.cursor.fetchone.return_value = ("lead", "owner_lead", payload, datetime.now(timezone.utc), "SM" + "2" * 32)
+        context = await self.repo.sms_dispatch_context("sms")
+        self.assertEqual(context.payload.raw_problem_text, payload["raw_problem_text"])
+        self.assertTrue(context.dispatch_started)
+        sql, parameters = self.cursor.execute.call_args.args
+        self.assertIn("l.business_id=o.business_id", sql)
+        self.assertIn("l.expires_at > CURRENT_TIMESTAMP", sql)
+        self.assertEqual(parameters, ("business-1", "sms"))
+        self.connection.commit.assert_called_once()
+
+    async def test_missing_sms_context_rolls_back(self):
+        self.cursor.fetchone.return_value = None
+        with self.assertRaises(RecordNotFound):
+            await self.repo.sms_dispatch_context("other-key")
+        self.connection.rollback.assert_called_once()
+
+    async def test_sms_dispatch_reservation_commits_one_use_marker_under_active_lease(self):
+        self.cursor.fetchone.return_value = ("sms",)
+        self.assertTrue(await self.repo.reserve_sms_dispatch("sms", "lead", "owner_lead"))
+        sql, parameters = self.cursor.execute.call_args.args
+        self.assertIn("dispatch_started_at IS NULL", sql)
+        self.assertIn("provider_message_reference IS NULL", sql)
+        self.assertIn("o.lease_until > CURRENT_TIMESTAMP", sql)
+        self.assertIn("l.expires_at > CURRENT_TIMESTAMP", sql)
+        self.assertEqual(parameters, ("business-1", "sms", "lead", "owner_lead"))
+        self.connection.commit.assert_called_once()
+
+    async def test_denied_reservation_and_unapproved_template_never_grant_send(self):
+        self.cursor.fetchone.return_value = None
+        self.assertFalse(await self.repo.reserve_sms_dispatch("sms", "lead", "owner_lead"))
+        with self.assertRaises(ValueError):
+            await self.repo.reserve_sms_dispatch("sms", "lead", "unapproved")
+        self.cursor.execute.assert_called_once()
+
+    async def test_sms_reference_can_arrive_late_but_cannot_replace_different_sid(self):
+        reference = "SM" + "2" * 32
+        self.cursor.fetchone.return_value = ("sms",)
+        await self.repo.save_sms_reference("sms", reference)
+        sql, parameters = self.cursor.execute.call_args.args
+        self.assertIn("dispatch_started_at IS NOT NULL", sql)
+        self.assertIn("provider_message_reference=%s", sql)
+        self.assertNotIn("lease_owner", sql)
+        self.assertEqual(parameters, (reference, "business-1", "sms", reference))
+        self.cursor.fetchone.return_value = None
+        with self.assertRaises(RepositoryConflict):
+            await self.repo.save_sms_reference("sms", reference)
+
+    async def test_bad_reference_fails_before_io(self):
+        with self.assertRaises(ValueError):
+            await self.repo.save_sms_reference("sms", "fake-private-bad")
+        self.connection.cursor.assert_not_called()
+
+    async def test_worker_completion_without_reference_preserves_late_saved_sid(self):
+        await self.repo.finish(OutboxClaim("sms", "lead", "owner_lead", 2, "token"),
+                               DeliveryReceipt(SmsDeliveryStatus.PENDING))
+        self.assertIn("provider_message_reference=COALESCE(%s, provider_message_reference)",
+                      self.cursor.execute.call_args.args[0])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -28,6 +28,7 @@ class PostgresIntegrationTests(unittest.TestCase):
             raise RuntimeError("test instance must have no network and temporary storage")
         cls.query("DROP TABLE IF EXISTS tool_audit, sms_outbox, leads;")
         cls.query(Path(__file__).resolve().parents[1].joinpath("app/stage2_schema.sql").read_text(encoding="utf-8"))
+        cls.query(Path(__file__).resolve().parents[1].joinpath("app/stage4_sms_dispatch.sql").read_text(encoding="utf-8"))
 
     @classmethod
     def query(cls, sql):
@@ -44,6 +45,34 @@ class PostgresIntegrationTests(unittest.TestCase):
         return (
             "INSERT INTO leads (lead_id,business_id,idempotency_key,payload) VALUES "
             "('00000000-0000-0000-0000-000000000001','business','key','" + payload + "'::jsonb);"
+        )
+
+    def production_statement(self, method, *arguments):
+        """Capture the exact adapter SQL; substitute fixed test literals only."""
+        import asyncio
+        from unittest.mock import MagicMock
+        from app.postgres_repository import PostgresRepository
+        connection = MagicMock()
+        connection.autocommit = False
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.fetchone.return_value = ("sms",)
+        repository = PostgresRepository(lambda: connection, "business", approved_templates=frozenset({"owner_lead"}))
+        # Context decoding needs a complete fake row, though only its SQL is used.
+        if method == "sms_dispatch_context":
+            cursor.fetchone.return_value = ("00000000-0000-0000-0000-000000000001", "owner_lead",
+                                           lead_arguments()["payload"], None, None)
+        asyncio.run(getattr(repository, method)(*arguments))
+        sql, parameters = cursor.execute.call_args.args
+        for value in parameters:
+            literal = "NULL" if value is None else "'" + str(value).replace("'", "''") + "'"
+            sql = sql.replace("%s", literal, 1)
+        return sql
+
+    def leased_sms_sql(self, key="dispatch-key"):
+        return (
+            "INSERT INTO sms_outbox (business_id,idempotency_key,lead_id,template,lease_owner,lease_until) "
+            "VALUES ('business','" + key + "','00000000-0000-0000-0000-000000000001','owner_lead',"
+            "'00000000-0000-0000-0000-000000000003',CURRENT_TIMESTAMP + INTERVAL '10 seconds');"
         )
 
     def test_required_payload_fields_are_enforced(self):
@@ -196,6 +225,71 @@ class PostgresIntegrationTests(unittest.TestCase):
               WHERE idempotency_key='delivered';
         """ + sql + ";" + sql.replace("LIMIT 10", "LIMIT 1") + "; ROLLBACK;")
         self.assertEqual(result, "due-a\ndue-b\ndue-expired\ndue-a")
+
+    def test_exact_dispatch_reservation_requires_active_lease_and_is_one_use(self):
+        sql = self.production_statement("reserve_sms_dispatch", "dispatch-key",
+                                        "00000000-0000-0000-0000-000000000001", "owner_lead")
+        result = self.query("BEGIN;" + self.lead_sql() + self.leased_sms_sql() + """
+            UPDATE sms_outbox SET lease_until=CURRENT_TIMESTAMP - INTERVAL '1 second';
+        """ + sql + ";" + """
+            UPDATE sms_outbox SET lease_until=CURRENT_TIMESTAMP + INTERVAL '10 seconds';
+        """ + sql + ";" + sql + "; ROLLBACK;")
+        self.assertEqual(result, "dispatch-key")
+
+    def test_exact_dispatch_reservation_has_one_winner_across_transactions(self):
+        sql = self.production_statement("reserve_sms_dispatch", "race-key",
+                                        "00000000-0000-0000-0000-000000000001", "owner_lead")
+        try:
+            self.query(self.lead_sql() + self.leased_sms_sql("race-key"))
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results = list(pool.map(lambda _: self.query(sql + ";"), range(2)))
+            self.assertEqual(sorted(results), ["", "race-key"])
+        finally:
+            self.query("DELETE FROM leads WHERE business_id='business' AND lead_id='00000000-0000-0000-0000-000000000001';")
+
+    def test_exact_reference_write_survives_lease_expiry_and_refuses_replacement(self):
+        reserve = self.production_statement("reserve_sms_dispatch", "dispatch-key",
+                                            "00000000-0000-0000-0000-000000000001", "owner_lead")
+        reference = "SM" + "2" * 32
+        save = self.production_statement("save_sms_reference", "dispatch-key", reference)
+        conflicting = self.production_statement("save_sms_reference", "dispatch-key", "SM" + "3" * 32)
+        from app.backend_tools import OutboxClaim, DeliveryReceipt
+        from app.schemas import SmsDeliveryStatus
+        finish = self.production_statement("finish", OutboxClaim("dispatch-key", "lead", "owner_lead", 1,
+                                            "00000000-0000-0000-0000-000000000003"),
+                                           DeliveryReceipt(SmsDeliveryStatus.PENDING))
+        result = self.query("BEGIN;" + self.lead_sql() + self.leased_sms_sql() + reserve + ";" + """
+            UPDATE sms_outbox SET lease_until=CURRENT_TIMESTAMP - INTERVAL '1 second';
+        """ + save + ";" + save + ";" + conflicting + ";" + finish + ";" +
+            "SELECT provider_message_reference FROM sms_outbox; ROLLBACK;")
+        self.assertEqual(result, "dispatch-key\ndispatch-key\ndispatch-key\n" + reference)
+
+    def test_exact_dispatch_context_and_reservation_exclude_expired_leads(self):
+        context = self.production_statement("sms_dispatch_context", "dispatch-key")
+        reserve = self.production_statement("reserve_sms_dispatch", "dispatch-key",
+                                            "00000000-0000-0000-0000-000000000001", "owner_lead")
+        result = self.query("BEGIN;" + self.lead_sql() + self.leased_sms_sql() +
+            "SELECT count(*) FROM (" + context + ") q;" + """
+            UPDATE leads SET expires_at=CURRENT_TIMESTAMP - INTERVAL '1 second';
+        """ + "SELECT count(*) FROM (" + context + ") q;" + reserve + "; ROLLBACK;")
+        self.assertEqual(result, "1\n0")
+
+    def test_dispatch_migration_preserves_prior_uncertain_actions(self):
+        migration = Path(__file__).resolve().parents[1].joinpath("app/stage4_sms_dispatch.sql").read_text(encoding="utf-8")
+        migration = migration.replace("BEGIN;", "").replace("COMMIT;", "")
+        result = self.query("BEGIN; ALTER TABLE sms_outbox DROP COLUMN dispatch_started_at;" + self.lead_sql() + """
+            INSERT INTO sms_outbox (business_id,idempotency_key,lead_id,template)
+              SELECT 'business',key,'00000000-0000-0000-0000-000000000001','owner_lead'
+              FROM unnest(ARRAY['attempted','known','never','unknown']) AS key;
+            UPDATE sms_outbox SET attempts=2 WHERE idempotency_key='attempted';
+            UPDATE sms_outbox SET outcome_unknown=true WHERE idempotency_key='unknown';
+            UPDATE sms_outbox SET provider_message_reference='SM22222222222222222222222222222222'
+              WHERE idempotency_key='known';
+        """ + migration + """
+            SELECT idempotency_key,dispatch_started_at IS NOT NULL FROM sms_outbox ORDER BY idempotency_key;
+            ROLLBACK;
+        """)
+        self.assertEqual(result, "attempted|t\nknown|t\nnever|f\nunknown|t")
 
     def test_deletion_cascades_outbox(self):
         result = self.query("BEGIN;" + self.lead_sql() + """

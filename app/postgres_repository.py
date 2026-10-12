@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from typing import Any, Callable
 from uuid import uuid4
 
@@ -16,6 +17,8 @@ from app.backend_tools import (
     DeliveryReceipt, OutboxClaim, RecordNotFound, RepositoryConflict,
 )
 from app.schemas import CreateLeadRequest, SendOwnerSmsRequest, SendOwnerSmsResult, SmsDeliveryStatus
+from app.schemas import CreateLeadPayload
+from app.owner_sms import SmsDispatchContext
 
 
 def validate_notification_batch_limit(limit: int) -> None:
@@ -126,6 +129,57 @@ class PostgresRepository:
             return tuple(row[0] for row in cursor.fetchall())
         return await asyncio.to_thread(self._transaction, read)
 
+    async def sms_dispatch_context(self, key: str) -> SmsDispatchContext:
+        def read(cursor: Any) -> SmsDispatchContext:
+            cursor.execute(
+                "SELECT o.lead_id, o.template, l.payload, o.dispatch_started_at, o.provider_message_reference "
+                "FROM sms_outbox o JOIN leads l ON l.business_id=o.business_id AND l.lead_id=o.lead_id "
+                "WHERE o.business_id=%s AND o.idempotency_key=%s AND l.expires_at > CURRENT_TIMESTAMP",
+                (self.business_id, key),
+            )
+            row = cursor.fetchone()
+            if row is None:
+                raise RecordNotFound()
+            payload = json.loads(row[2]) if isinstance(row[2], str) else row[2]
+            return SmsDispatchContext(key, str(row[0]), row[1], CreateLeadPayload.model_validate(payload),
+                                      row[3] is not None, row[4])
+        return await asyncio.to_thread(self._transaction, read)
+
+    async def reserve_sms_dispatch(self, key: str, lead_id: str, template: str) -> bool:
+        if template not in self.approved_templates:
+            raise ValueError("unapproved SMS template")
+
+        def write(cursor: Any) -> bool:
+            cursor.execute(
+                "UPDATE sms_outbox o SET dispatch_started_at=CURRENT_TIMESTAMP "
+                "WHERE o.business_id=%s AND o.idempotency_key=%s AND o.lead_id::text=%s AND o.template=%s "
+                "AND o.dispatch_started_at IS NULL AND o.provider_message_reference IS NULL "
+                "AND o.delivery_status='pending' AND o.lease_until > CURRENT_TIMESTAMP "
+                "AND EXISTS (SELECT 1 FROM leads l WHERE l.business_id=o.business_id "
+                "AND l.lead_id=o.lead_id AND l.expires_at > CURRENT_TIMESTAMP) RETURNING o.idempotency_key",
+                (self.business_id, key, lead_id, template),
+            )
+            return cursor.fetchone() is not None
+        return await asyncio.to_thread(self._transaction, write)
+
+    async def save_sms_reference(self, key: str, reference: str) -> None:
+        if not isinstance(reference, str) or not re.fullmatch(r"SM[0-9a-fA-F]{32}", reference):
+            raise ValueError("valid Twilio SMS reference required")
+
+        def write(cursor: Any) -> None:
+            # Identity can arrive after lease expiry. Preserve it for the same
+            # one-use action, but never replace a different provider reference.
+            cursor.execute(
+                "UPDATE sms_outbox SET provider_message_reference=%s "
+                "WHERE business_id=%s AND idempotency_key=%s AND dispatch_started_at IS NOT NULL "
+                "AND (provider_message_reference IS NULL OR provider_message_reference=%s) "
+                "RETURNING idempotency_key",
+                (reference, self.business_id, key, reference),
+            )
+            if cursor.fetchone() is None:
+                raise RepositoryConflict()
+        await asyncio.to_thread(self._transaction, write)
+
     async def claim(self, key: str) -> OutboxClaim | None:
         def write(cursor: Any) -> OutboxClaim | None:
             token = str(uuid4())
@@ -146,7 +200,7 @@ class PostgresRepository:
         def write(cursor: Any) -> None:
             cursor.execute(
                 "UPDATE sms_outbox SET delivery_status=%s, delivered_at=%s, "
-                "provider_message_reference=%s, failure_code=%s, "
+                "provider_message_reference=COALESCE(%s, provider_message_reference), failure_code=%s, "
                 "outcome_unknown=false, lease_until=NULL, lease_owner=NULL, "
                 "next_attempt_at=CURRENT_TIMESTAMP + INTERVAL '5 seconds' "
                 "WHERE business_id=%s AND idempotency_key=%s AND lease_owner=%s",
