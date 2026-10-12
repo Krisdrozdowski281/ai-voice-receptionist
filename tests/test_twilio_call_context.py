@@ -296,13 +296,16 @@ class TwilioPerCallContextTests(unittest.IsolatedAsyncioTestCase):
     async def test_registered_stream_start_uses_the_base_provider_after_context_check(self) -> None:
         registry = TwilioCallRegistry()
         registry.register("CA-one", BackendProbe("CA-one"), lambda: None)
-        registry.mark_started("CA-one")
         provider = make_provider(registry)
-        with patch("app.twilio_call_context.GPTLiveProvider._register_call", return_value="CA-one"):
+        websocket = SimpleNamespace()
+        self.assertFalse(registry.has_active_call("CA-one"))
+        with patch("app.twilio_call_context.GPTLiveProvider._register_call", return_value="CA-one") as register:
             self.assertEqual(
-                provider._register_call({"callSid": "CA-one"}, SimpleNamespace()),
+                provider._register_call({"callSid": "CA-one"}, websocket),
                 "CA-one",
             )
+        register.assert_called_once_with({"callSid": "CA-one"}, websocket)
+        self.assertTrue(registry.has_active_call("CA-one"))
 
     async def test_provider_cleanup_retires_only_the_closed_call(self) -> None:
         registry = TwilioCallRegistry()

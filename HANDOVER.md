@@ -43,6 +43,12 @@ Five additional tests now exercise successful WebSocket authentication and the i
 
 Acceptance on 2026-10-12: 5 targeted tests passed; the full suite ran 260 tests (251 passed, 9 PostgreSQL integration tests skipped), with compileall and diff checks passing. The real adapter/handler and transcription acknowledgment validation ran against JSON fake sockets; external connection/telemetry and persistence boundaries were faked. Scripted transcription/acknowledgments do not establish real speech recognition, disclosure playback, audio quality, latency or interruption. Actual credentials, ingress, provider runtime, real-line and production database gates remain open; see the top `CURRENT_TASK.md` record for exact scope/checks.
 
+### Offline stream ownership checkpoint
+
+The local call registry now admits one stream owner for an active signed CallSid. A second socket is rejected before it can overwrite SDK call state. A repeated start on the same socket is rejected before changing its audio-fork identity; the offending stream is cleaned up, and another pending signed call remains untouched. Three additional signed WebSocket tests reproduce the prior state-overwrite, connection-cleanup and CallSid-switch defects and verify the guards. The first-start unit test now begins with pending context and verifies the SDK registration activates it once.
+
+Acceptance on 2026-10-12: 8 WebSocket tests and 20 combined adapter tests passed; the full suite ran 263 tests (254 passed, 9 PostgreSQL integration tests skipped), with compileall and diff checks passing. All external sockets/telemetry and persistence were fakes. This is local process evidence; actual ingress, provider runtime, real-line and production database behavior remain unverified. We remain in Stage 4, and Stage 5 requires live acceptance. See the top `CURRENT_TASK.md` record for changed files and exact commands.
+
 ---
 
 ## 1. Executive summary

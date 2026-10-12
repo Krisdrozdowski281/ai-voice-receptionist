@@ -297,6 +297,63 @@ class Stage4WebSocketRehearsalTests(unittest.TestCase):
                     self.assertNotIn(call_sid, self.provider._calls)
                     self.assertNotIn(call_sid, self.voice.channel._conversations)
 
+    def test_second_socket_cannot_take_over_active_signed_call(self) -> None:
+        call_sid = "CA-stream-owner"
+        with TestClient(self.host) as client:
+            self.register_inbound(client, call_sid)
+            with client.websocket_connect("/ws", headers=self.headers("/ws")) as first:
+                self.start_stream(client, first, call_sid)
+                original = self.provider._calls[call_sid]
+                sidecar = self.voice.registry._calls[call_sid].transcript_sidecar
+                with patch.object(self.provider.logger, "error") as rejected:
+                    with client.websocket_connect("/ws", headers=self.headers("/ws")) as second:
+                        second.send_json({"event": "start", "start": {
+                            "callSid": call_sid, "streamSid": "MZ-duplicate-socket",
+                        }})
+                        self.wait(client, lambda: rejected.called or self.model_connect.await_count > 1)
+                        self.assertTrue(rejected.called, "second socket was allowed to claim the active call")
+                        self.assertIs(self.provider._calls[call_sid], original)
+                        self.assertEqual(self.model_connect.await_count, 1)
+                        self.assertEqual(len(self.transcripts), 1)
+                        self.assertIn("already has an active Media Stream", rejected.call_args.kwargs["error"])
+                # Rejected socket cleanup must leave the original call usable.
+                self.send_caller_audio(client, first, call_sid)
+                first.send_json({"event": "stop"})
+                self.assert_retired(client, call_sid, sidecar)
+
+    def assert_second_start_rejected(self, *, switch_call: bool) -> None:
+        call_sid, pending_sid = "CA-original-stream", "CA-other-pending"
+        with TestClient(self.host) as client:
+            self.register_inbound(client, call_sid)
+            if switch_call:
+                self.register_inbound(client, pending_sid)
+            with client.websocket_connect("/ws", headers=self.headers("/ws")) as websocket:
+                self.start_stream(client, websocket, call_sid)
+                sidecar = self.voice.registry._calls[call_sid].transcript_sidecar
+                with patch.object(self.provider.logger, "error") as rejected:
+                    websocket.send_json({"event": "start", "start": {
+                        "callSid": pending_sid if switch_call else call_sid,
+                        "streamSid": "MZ-second-start",
+                    }})
+                    self.wait(client, lambda: rejected.called or self.model_connect.await_count > 1)
+                    self.assertTrue(rejected.called, "socket was allowed to start a second stream")
+                    self.assert_retired(client, call_sid, sidecar)
+                    self.assertEqual(self.model_connect.await_count, 1)
+                    self.assertEqual(len(self.transcripts), 1)
+                    self.assertIn("already started on this WebSocket", rejected.call_args.kwargs["error"])
+                    if switch_call:
+                        self.assertTrue(self.voice.registry.has_call(pending_sid))
+                        self.assertFalse(self.voice.registry.has_active_call(pending_sid))
+                        self.assertNotIn(pending_sid, self.provider._calls)
+                        self.assertNotIn(pending_sid, self.voice.channel._conversations)
+                        self.voice.registry.close_call(pending_sid)
+
+    def test_repeated_start_on_same_socket_is_rejected_and_original_retired(self) -> None:
+        self.assert_second_start_rejected(switch_call=False)
+
+    def test_same_socket_cannot_switch_to_another_pending_signed_call(self) -> None:
+        self.assert_second_start_rejected(switch_call=True)
+
 
 if __name__ == "__main__":
     unittest.main()

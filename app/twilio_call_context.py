@@ -294,6 +294,8 @@ class PerCallGPTLiveProvider(GPTLiveProvider):
         call_sid = start.get("callSid")
         if not isinstance(call_sid, str) or not self.call_registry.has_call(call_sid):
             raise ValueError("Media Stream CallSid has no signed inbound call context")
+        if self.call_registry.has_active_call(call_sid):
+            raise ValueError("CallSid already has an active Media Stream")
         self.call_registry.assert_disclosure_deadline(call_sid)
         conv_id = super()._register_call(start, websocket)
         self.call_registry.mark_started(conv_id)
@@ -386,6 +388,8 @@ class _AudioForkWebSocket:
         if not isinstance(data, dict):
             return data
         if data.get("event") == "start":
+            if self._call_sid is not None:
+                raise ValueError("Media Stream already started on this WebSocket")
             start = data.get("start") or {}
             call_sid = start.get("callSid") if isinstance(start, dict) else None
             self._call_sid = call_sid if isinstance(call_sid, str) else None

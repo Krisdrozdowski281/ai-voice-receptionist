@@ -1,5 +1,30 @@
 # Current Task
 
+## Selected Stage 4 offline ownership task: reject duplicate and switched streams
+
+**Outcome:** Verify an active signed inbound CallSid has one stream owner. Rehearse a second authenticated socket claiming that CallSid, a repeated start on the same socket, and a start switching the socket to another pending CallSid. Rejected attempts must not replace provider state or start another model/transcription connection; unrelated pending context must remain isolated.
+
+**Pre-edit scope:** `tests/test_stage4_websocket_rehearsal.py`, `CURRENT_TASK.md`, `BUILD_PLAN.md`, and the current checkpoint section of `HANDOVER.md`. Reuse the signed in-process ASGI/fake-wire rehearsal. Expand implementation scope only after a regression demonstrates a defect, and record the expansion before application edits.
+
+**Required checks:** `.venv\Scripts\python.exe -m unittest tests.test_stage4_websocket_rehearsal -v`, `.venv\Scripts\python.exe -m unittest discover -s tests -v`, `.venv\Scripts\python.exe -m compileall -q app tests`, and `git diff --check`. Review/commit/push only scoped files after acceptance.
+
+**Boundaries:** Existing Stage 4 offline work only. Fake credentials, fictional business/call/phone/stream IDs, synthetic audio, fake model/transcription sockets and in-memory persistence. No real credential or `.env` reading, provider/telemetry request, listener, real call, deployment, production migration, live SMS/transfer, pricing/booking, RAG, installs or phase-gate change. Preserve unrelated local changes. Real provider recovery, public ingress and real-line behavior remain unverified.
+
+**Recorded implementation expansion:** The pre-fix module run executed 8 tests: 5 passed and 3 failed. A second socket overwrote the original provider `_CallState` before the sidecar rejected its repeated start; a repeated start on one socket left the original model socket unclosed; switching to another pending CallSid created a second model connection. Expand scope to `app/twilio_call_context.py` only: reject already-active CallSids before invoking the SDK registrar, and reject a second socket start before changing the audio fork's CallSid. Keep registry contracts, provider selection and first-pilot scope intact.
+
+**Recorded test-fixture expansion:** The first full-suite run after the guards ran 263 tests with one error: `test_registered_stream_start_uses_the_base_provider_after_context_check` marked its CallSid active before testing the first provider start. Expand test scope to `tests/test_twilio_call_context.py` to leave that fixture pending, verify one SDK registration call, and assert it becomes active only after registration. This preserves the test's first-start purpose under exclusive stream ownership.
+
+### Completion record (2026-10-12)
+
+- Accepted as an offline checkpoint within Stage 4. The provider rejects an already-active CallSid before the SDK can overwrite its call state, and the audio-fork wrapper rejects a second start before its CallSid can change. This enforces stream ownership in the existing local registry; it does not establish distributed or live ingress behavior.
+- Three new signed WebSocket regressions reproduce the old defects and now pass. A rejected second socket leaves the original provider state/socket usable for caller audio and normal stop cleanup. Repeated starts on the same socket retire the original call and close both fake connections; switching to another pending signed CallSid does not activate or alter that pending call. No second model/transcription connection starts on rejected attempts.
+- Updated the existing first-start unit fixture to remain pending until provider registration, assert exactly one SDK registration, and verify the call becomes active afterward. All five earlier WebSocket rehearsal tests remain passing.
+- Changed files: `app/twilio_call_context.py`, `tests/test_stage4_websocket_rehearsal.py`, `tests/test_twilio_call_context.py`, `CURRENT_TASK.md`, `BUILD_PLAN.md`, and `HANDOVER.md`. No vendor files or dependencies changed.
+- Checks: `.venv\Scripts\python.exe -m unittest tests.test_stage4_websocket_rehearsal -v` passed (8 tests); `.venv\Scripts\python.exe -m unittest tests.test_stage4_websocket_rehearsal tests.test_twilio_call_context -v` passed (20 tests); `.venv\Scripts\python.exe -m unittest discover -s tests -v` passed (263 tests ran: 254 passed, 9 PostgreSQL integration tests skipped); `.venv\Scripts\python.exe -m compileall -q app tests` and `git diff --check` passed. The installed Token Optimizer `codex_doctor.py --project "D:\Dev Files\AI Voice receptionist"` reported 11 OK, 3 WARN, 0 FAIL; no hook/settings changes.
+- Stage 4 remains open: actual credentials, public ingress authentication/configuration, real provider sessions/recovery, disclosure playback, real-line audio/latency/interruption and production database integration remain unverified. Stage 5 pilot is not started. No provider/telemetry request, listener, real call, live business action or paid action occurred; unrelated local edits remain outside this checkpoint.
+
+---
+
 ## Selected Stage 4 offline WebSocket task: signed stream lifecycle and audio routing
 
 **Outcome:** Exercise a successful authenticated WebSocket through the composed FastAPI/TAC app and installed provider handler. Rehearse signed inbound context, stream start, inbound audio fork to GPT-Live and transcription, outbound audio, tool dispatch from completed fake transcription, stop/disconnect and cleanup with fake sockets and in-memory storage.
