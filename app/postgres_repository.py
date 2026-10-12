@@ -18,6 +18,11 @@ from app.backend_tools import (
 from app.schemas import CreateLeadRequest, SendOwnerSmsRequest, SendOwnerSmsResult, SmsDeliveryStatus
 
 
+def validate_notification_batch_limit(limit: int) -> None:
+    if type(limit) is not int or not 1 <= limit <= 100:
+        raise ValueError("notification batch limit must be an integer from 1 to 100")
+
+
 class PostgresRepository:
     def __init__(self, connect: Callable[[], Any], business_id: str, *, approved_templates: frozenset[str]) -> None:
         if not business_id.strip():
@@ -105,6 +110,21 @@ class PostgresRepository:
                 raise RepositoryConflict()
             return SendOwnerSmsResult(delivery_status=row[2], delivered_at=row[3])
         return await asyncio.to_thread(self._transaction, write)
+
+    async def due_sms_keys(self, limit: int = 25) -> tuple[str, ...]:
+        """Select a bounded business-scoped batch; claim remains the lease authority."""
+        validate_notification_batch_limit(limit)
+
+        def read(cursor: Any) -> tuple[str, ...]:
+            cursor.execute(
+                "SELECT idempotency_key FROM sms_outbox WHERE business_id=%s "
+                "AND delivery_status <> 'delivered' AND next_attempt_at <= CURRENT_TIMESTAMP "
+                "AND (lease_until IS NULL OR lease_until <= CURRENT_TIMESTAMP) "
+                "ORDER BY next_attempt_at, created_at, idempotency_key LIMIT %s",
+                (self.business_id, limit),
+            )
+            return tuple(row[0] for row in cursor.fetchall())
+        return await asyncio.to_thread(self._transaction, read)
 
     async def claim(self, key: str) -> OutboxClaim | None:
         def write(cursor: Any) -> OutboxClaim | None:

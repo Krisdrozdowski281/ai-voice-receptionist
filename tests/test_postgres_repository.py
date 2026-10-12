@@ -105,6 +105,25 @@ class PostgresRepositoryTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("30 seconds", sql)
         self.assertEqual(parameters, ("business-1",))
 
+    async def test_due_selection_is_scoped_bounded_and_respects_retries_and_leases(self):
+        self.cursor.fetchall.return_value = [("due-one",), ("due-two",)]
+        self.assertEqual(await self.repo.due_sms_keys(2), ("due-one", "due-two"))
+        sql, parameters = self.cursor.execute.call_args.args
+        self.assertIn("business_id=%s", sql)
+        self.assertIn("delivery_status <> 'delivered'", sql)
+        self.assertIn("next_attempt_at <= CURRENT_TIMESTAMP", sql)
+        self.assertIn("lease_until <= CURRENT_TIMESTAMP", sql)
+        self.assertIn("ORDER BY next_attempt_at, created_at, idempotency_key LIMIT %s", sql)
+        self.assertEqual(parameters, ("business-1", 2))
+        self.connection.commit.assert_called_once()
+        self.connection.close.assert_called_once()
+
+    async def test_invalid_notification_limits_fail_before_database_connection(self):
+        for limit in (0, -1, 101, True, 2.5, "25", None):
+            with self.subTest(limit=limit), self.assertRaises(ValueError):
+                await self.repo.due_sms_keys(limit)
+        self.connection.cursor.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

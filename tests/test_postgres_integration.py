@@ -162,6 +162,41 @@ class PostgresIntegrationTests(unittest.TestCase):
         """)
         self.assertEqual(result, "pending")
 
+    def test_due_selection_excludes_other_businesses_future_work_leases_and_delivered(self):
+        # Extract the exact production SELECT using a DB-API spy, then execute
+        # that same statement on the disposable engine with fixed test values.
+        import asyncio
+        from unittest.mock import MagicMock
+        from app.postgres_repository import PostgresRepository
+
+        connection = MagicMock()
+        connection.autocommit = False
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.fetchall.return_value = []
+        asyncio.run(PostgresRepository(lambda: connection, "business",
+                    approved_templates=frozenset()).due_sms_keys(10))
+        sql, parameters = cursor.execute.call_args.args
+        self.assertEqual(parameters, ("business", 10))
+        sql = sql.replace("%s", "'business'", 1).replace("%s", "10", 1)
+        result = self.query("BEGIN;" + self.lead_sql() + """
+            INSERT INTO leads (lead_id,business_id,idempotency_key,payload)
+              SELECT '00000000-0000-0000-0000-000000000002','other','key',payload FROM leads;
+            INSERT INTO sms_outbox (business_id,idempotency_key,lead_id,template)
+              SELECT 'business',key,'00000000-0000-0000-0000-000000000001','owner'
+              FROM unnest(ARRAY['due-a','due-b','due-expired','future','leased','delivered']) AS key;
+            INSERT INTO sms_outbox (business_id,idempotency_key,lead_id,template)
+              VALUES ('other','other-due','00000000-0000-0000-0000-000000000002','owner');
+            UPDATE sms_outbox SET next_attempt_at=CURRENT_TIMESTAMP + INTERVAL '1 hour'
+              WHERE idempotency_key='future';
+            UPDATE sms_outbox SET lease_owner='00000000-0000-0000-0000-000000000003',
+              lease_until=CURRENT_TIMESTAMP + INTERVAL '1 hour' WHERE idempotency_key='leased';
+            UPDATE sms_outbox SET lease_owner='00000000-0000-0000-0000-000000000003',
+              lease_until=CURRENT_TIMESTAMP - INTERVAL '1 hour' WHERE idempotency_key='due-expired';
+            UPDATE sms_outbox SET delivery_status='delivered',delivered_at=CURRENT_TIMESTAMP
+              WHERE idempotency_key='delivered';
+        """ + sql + ";" + sql.replace("LIMIT 10", "LIMIT 1") + "; ROLLBACK;")
+        self.assertEqual(result, "due-a\ndue-b\ndue-expired\ndue-a")
+
     def test_deletion_cascades_outbox(self):
         result = self.query("BEGIN;" + self.lead_sql() + """
             INSERT INTO sms_outbox (business_id,idempotency_key,lead_id,template)
