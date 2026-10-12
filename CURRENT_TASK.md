@@ -1,5 +1,27 @@
 # Current Task
 
+## Selected Stage 4 offline configuration preflight task
+
+**Outcome:** Add a backend-owned local command that reports the seven required OpenAI/Twilio configuration names as missing/present/invalid without displaying values. Validate complete input using the existing credential loader and protected TAC config adapter. Read only an explicitly requested file or process environment; default invocation reads neither. Successful syntax validation must not claim live readiness or enable providers/routes.
+
+**Pre-edit scope:** New `app/voice_preflight.py` and `tests/test_voice_preflight.py`, plus `CURRENT_TASK.md`, `BUILD_PLAN.md`, and the local credential/checkpoint sections of `HANDOVER.md`. Keep existing validator behavior, dependency versions, application composition and approval gates intact. No deployment/bootstrap/provider client construction.
+
+**Required checks:** `.venv\Scripts\python.exe -m unittest tests.test_voice_preflight -v`, `.venv\Scripts\python.exe -m unittest discover -s tests -v`, `.venv\Scripts\python.exe -m compileall -q app tests`, `.venv\Scripts\python.exe -m app.voice_preflight --help`, and `git diff --check`. Exercise CLI paths only with explicit fake mappings/temporary files in tests; do not run it against actual credentials or the real `.env`. Review/commit/push only scoped files after acceptance.
+
+**Boundaries:** Approved Stage 4 offline configuration work only. No actual credential/`.env` reading, provider or telemetry request, server listener, real call, live storage/SMS/transfer, paid action, deployment, production migration, pricing/booking, RAG, installs or phase-gate change. Report local syntax separately from unperformed live verification. Preserve unrelated local changes.
+
+### Completion record (2026-10-12)
+
+- Accepted as an offline configuration checkpoint within Stage 4. New `app.voice_preflight.check_voice_configuration` reads only an explicit mapping and optional file path, selects the seven known configuration fields, and validates complete inputs through the existing credential loader/protected TAC adapter. No providers, application routes, clients or listeners are constructed.
+- `python -m app.voice_preflight` reads neither process variables nor a discovered `.env`. `--env-file PATH` explicitly selects a file; `--use-environment` explicitly selects process variables, which override file entries including blanks. File parsing disables interpolation and does not mutate the process environment. The command was exercised only with fake mappings/files in tests; the separate help invocation loads no configuration.
+- Reports contain names/statuses only, with `configuration_status` of `incomplete`, `invalid`, `valid` or `unavailable` and `live_verification=not_performed`. Missing fields are reported together; complete input reports the first invalid field. `present` is not a per-field validation assertion. File failures mark fields `unchecked` and never fall back to another source. Exit 0 means local syntax passed; exit 1 means incomplete/invalid/unavailable input; malformed CLI arguments exit 2.
+- Fourteen tests cover all seven validators, absent/blank/wrong-type inputs, first-error semantics, secret-free repr/JSON/CLI output, explicit sources and precedence, disabled interpolation, unchanged default app routes, blocked network/file I/O on mapping-only checks, failed files, generic internal failures, and help without configuration loading. An additional failing regression demonstrated that standard argparse echoed an unknown fake private argument; a private parser now returns a fixed message and usage without echoing arguments. The regression passes.
+- Changed files: `app/voice_preflight.py`, `tests/test_voice_preflight.py`, `CURRENT_TASK.md`, `BUILD_PLAN.md`, and `HANDOVER.md`. Existing validators, application composition, vendor files, dependencies and approval gates are unchanged.
+- Checks: `.venv\Scripts\python.exe -m unittest tests.test_voice_preflight -v` passed (14 tests); `.venv\Scripts\python.exe -m unittest discover -s tests -v` passed (281 tests ran: 272 passed, 9 PostgreSQL integration tests skipped); `.venv\Scripts\python.exe -m compileall -q app tests`, `.venv\Scripts\python.exe -m app.voice_preflight --help`, and `git diff --check` passed. The installed Token Optimizer `codex_doctor.py --project "D:\Dev Files\AI Voice receptionist"` reported 11 OK, 3 WARN, 0 FAIL; no hook/settings changes.
+- Actual credential provisioning/ownership, phone capabilities, public ingress, provider runtime/recovery, real-line disclosure/audio/latency/interruption, production persistence and SMS delivery remain unverified. Stage 4 remains open; Stage 5 is not started. No actual credentials were checked, and no provider request, real call, paid action or deployment occurred. Unrelated local work remains outside the checkpoint.
+
+---
+
 ## Selected Stage 4 offline lead-flow task: capture, commit and owner notification
 
 **Outcome:** Rehearse the first-pilot manual-callback path through signed inbound HTTP/WebSocket requests and the installed TAC stream handler. Capture trusted completed caller text, reject two invalid postcode attempts, save a nullable-address callback lead, queue owner notification and return the backend-selected callback route. Verify duplicate events and idempotent retries, failed lead persistence, a committed lead whose audit fails, and unknown notification-enqueue outcomes without false success or automatic replay.

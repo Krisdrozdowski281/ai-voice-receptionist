@@ -31,6 +31,20 @@ The protected config can be passed explicitly to `TAC(config)` and then the exis
 
 Loading/building configuration does not mount TAC routes, start a server, or authorize a session/call. The module-level `app.main.app` remains closed to telephony. Public ingress signature handling, live provider behavior and real-line tests remain Stage 4 gates. Actual credential setup has not been checked; the owner requested continued offline work while Twilio credentials are unavailable (2026-10-12).
 
+### Local configuration preflight
+
+When the ignored `.env` has been filled privately, the owner can check its seven required configuration fields from this checkout:
+
+```powershell
+.venv\Scripts\python.exe -m app.voice_preflight --env-file .env
+```
+
+For server process variables instead, use `--use-environment`. To combine both sources, use `--env-file .env --use-environment`; explicit process entries override the file, including blank entries. Without either flag, the command reads neither source and reports missing inputs. Only the named file is read, without interpolation or process-environment mutation.
+
+The JSON report contains setting names/statuses only, never credentials, phone/domain values, paths or internal errors. It reports all missing fields together; once complete, it reports the first invalid field. `present` does not mean individually validated. Unreadable files return `unavailable` with fields `unchecked`; they do not fall back. Exit 0 means local syntax passed; exit 1 means incomplete/invalid/unavailable input; unsupported/malformed arguments return a fixed error and exit 2. Every report records `live_verification=not_performed`.
+
+This command builds no provider clients, mounts no routes and starts no server/call. Valid syntax does not verify provider credential ownership, phone capabilities, public ingress, backend adapters or production readiness, and grants no live approval. Acceptance on 2026-10-12: 14 fake-only preflight tests passed; the full suite ran 281 tests (272 passed, 9 PostgreSQL integration tests skipped); compileall, help and diff checks passed. It was not run against actual credentials or the real `.env`. Stage 4 remains open; Stage 5 is not started.
+
 ### Offline failure recovery checkpoint
 
 The composed app's fake-only recovery checks now cover transcription setup failure, unexpected transcription end, queued completion after transcription failure, model-result send failure, provider cleanup failure and a tool event before stream start. Queued transcript completion cannot restore trusted text after failure/closure; the tool-context adapter uses the failure-aware transcript getter. Tool events for pending or retired calls are ignored. Tests verify other active calls continue, forged model text is rejected, normal postcode flow stops without trusted transcript evidence, and result-send failure does not replay backend work.
