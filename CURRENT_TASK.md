@@ -1,5 +1,27 @@
 # Current Task
 
+## Selected Stage 4 offline configuration task: adapt credentials to protected TAC config
+
+**Outcome:** Build the selected TAC SDK's voice configuration from an explicitly supplied `VoiceCredentials` object plus Twilio API key/secret, phone number and public domain. Keep SDK-compatible string fields available internally while excluding credentials and the phone number from repr/serialization. Verify the result through the existing signed fake inbound app path.
+
+**Finding:** Installed TAC 2.5.0 requires `api_key`, `api_secret` and `phone_number` in addition to account SID/auth token; `TACConfig.from_env` reads ambient variables and also permits unrelated service configuration. The project adapter must use explicit inputs and leave Conversation Orchestrator, Knowledge and transfer configuration unset so Memory stays disabled.
+
+**Pre-edit scope:** `app/twilio_voice_config.py`, `tests/test_twilio_voice_config.py`, `.env.example`, `CURRENT_TASK.md`, `BUILD_PLAN.md`, and the local setup section of `HANDOVER.md`. Keep the existing three-field credential loader and application factories intact. No vendor edits or new dependencies.
+
+**Required checks:** `.venv\Scripts\python.exe -m unittest tests.test_twilio_voice_config -v`, `.venv\Scripts\python.exe -m unittest discover -s tests -v`, `.venv\Scripts\python.exe -m compileall -q app tests`, and `git diff --check`. Review, commit and push the scoped checkpoint after acceptance.
+
+**Boundaries:** Owner requested continued offline work while Twilio credentials are unavailable (2026-10-12). Fake credentials, fictional business/phone values and `voice.example.test` only. Do not read actual credentials or `.env`, construct external-service clients, contact a provider, start a listener, make a call, enable transfer/pricing/booking, deploy, install packages, perform RAG or change a phase gate. Preserve the default app and unrelated working-tree changes.
+
+### Completion record (2026-10-12)
+
+- Added the explicit `build_tac_voice_config` adapter and protected `ReceptionistTACConfig`. SDK fields remain strings usable by TAC, while account SID, auth token, API key/secret and phone number are excluded from repr and serialization. The adapter revalidates supplied core credentials, requires explicit additional SDK inputs and rejects malformed SIDs/phones, placeholders, insecure URL schemes, embedded URL credentials and paths/queries.
+- A fake-only integration test uses the returned config with existing factories: forged signatures fail before call registration, signed TwiML contains the automation disclosure and configured stream URL, credentials do not appear in the response, and exactly the seven pilot tools remain exposed. No external-service client or provider session was started; Memory/Knowledge/Orchestrator and transfer remain disabled/unset.
+- Updated `.env.example` and the local setup handover to include the installed SDK's required API key/secret, phone and public domain. Actual credential/file setup remains unverified and was not read or changed.
+- Checks: `.venv\Scripts\python.exe -m unittest tests.test_twilio_voice_config -v` passed (8 tests); `.venv\Scripts\python.exe -m unittest discover -s tests -v` passed (249 tests ran, 9 PostgreSQL integration tests skipped); `.venv\Scripts\python.exe -m compileall -q app tests` and `git diff --check` passed. Token Optimizer's installed `codex_doctor.py --project "D:\Dev Files\AI Voice receptionist"` again reported 11 OK, 3 WARN, 0 FAIL; no hook/settings changes.
+- Further bounded offline work can exercise provider/transcription failure recovery through the composed app with fakes. Public ingress, actual credentials, provider runtime and real-line behavior remain open Stage 4 gates. This checkpoint does not accept Stage 4 or advance the pilot.
+
+---
+
 ## Selected Stage 4 offline configuration task: explicit local credential loader
 
 **Outcome:** Add a server-side credential loader for the three previously documented OpenAI/Twilio environment names. Read an optional `.env` only when the caller supplies its path; require an explicit environment mapping, validate locally, and keep credentials out of repr, serialization, and error messages.

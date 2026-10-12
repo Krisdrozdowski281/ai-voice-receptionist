@@ -21,11 +21,15 @@ Three things before you touch anything:
 
 ### Local credential preparation
 
-The root `.env.example` lists `OPENAI_API_KEY`, `TWILIO_ACCOUNT_SID`, and `TWILIO_AUTH_TOKEN` with blank values. Create/fill the ignored root `.env` privately; preserve any existing file and never paste values into chat or logs. The optional file is a local source for backend configuration, not a credential verified with either provider.
+The root `.env.example` lists `OPENAI_API_KEY`, `TWILIO_ACCOUNT_SID`, and `TWILIO_AUTH_TOKEN` with blank values. It also lists the additional installed TAC 2.5.0 inputs: `TWILIO_API_KEY`, `TWILIO_API_SECRET`, `TWILIO_PHONE_NUMBER`, and `TWILIO_VOICE_PUBLIC_DOMAIN`. Create/fill the ignored root `.env` privately; preserve any existing file and never paste values into chat or logs. The optional file is a local source for backend configuration, not a credential verified with either provider.
 
 `app.voice_credentials.load_voice_credentials(environment, env_file=...)` validates these explicit inputs locally. Pass the server's environment mapping deliberately (for example, `os.environ`); supply a file path only when authorized to load that file. Environment entries override file entries, including blanks, which fail validation. No file discovery or variable expansion occurs. The returned credential fields are excluded from repr and serialization; a server-side caller must deliberately access each `SecretStr.get_secret_value()` when building an approved integration.
 
-Loading configuration does not construct a provider, mount TAC routes, start a server, or authorize a session/call. The module-level `app.main.app` remains closed to telephony. The next composition step must supply the public voice domain, backend model, explicit backend/transcript adapters and approved per-call script allow-list. Public ingress signature handling, live provider behavior and real-line tests remain Stage 4 gates. Actual credential setup has not been checked.
+`app.twilio_voice_config.build_tac_voice_config(credentials, twilio_api_key=..., twilio_api_secret=..., phone_number=..., voice_public_domain=...)` adapts those explicit inputs to `ReceptionistTACConfig`. The installed SDK requires the API key/secret and phone fields even for this inbound voice configuration. The helper validates API key SID/phone formats and a TLS hostname, excludes credentials/phone from repr and serialization, and leaves Orchestrator, Knowledge and transfer unset; Memory remains disabled. It does not read ambient configuration or construct external-service clients. It validates syntax, not ownership, number capability or public reachability.
+
+The protected config can be passed explicitly to `TAC(config)` and then the existing `create_tac_voice_application` and `app.main.create_application` factories. Fake-only tests verify that this path preserves signature rejection, disclosure-first TwiML, and the seven pilot tools. The public voice domain, backend model, explicit backend/transcript adapters and approved per-call script allow-list still belong to the authorized composition caller.
+
+Loading/building configuration does not mount TAC routes, start a server, or authorize a session/call. The module-level `app.main.app` remains closed to telephony. Public ingress signature handling, live provider behavior and real-line tests remain Stage 4 gates. Actual credential setup has not been checked; the owner requested continued offline work while Twilio credentials are unavailable (2026-10-12).
 
 ---
 
