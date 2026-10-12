@@ -1,5 +1,25 @@
 # Current Task
 
+## Selected Stage 4 offline configuration task: explicit local credential loader
+
+**Outcome:** Add a server-side credential loader for the three previously documented OpenAI/Twilio environment names. Read an optional `.env` only when the caller supplies its path; require an explicit environment mapping, validate locally, and keep credentials out of repr, serialization, and error messages.
+
+**Pre-edit scope:** `app/voice_credentials.py`, `tests/test_voice_credentials.py`, `.env.example`, `pyproject.toml`, `CURRENT_TASK.md`, `BUILD_PLAN.md`, and the current setup section of `HANDOVER.md`. Declare the already installed `python-dotenv` library as a direct dependency. Keep application/provider composition separate from loading credentials.
+
+**Required checks:** `.venv\Scripts\python.exe -m unittest tests.test_voice_credentials -v`, `.venv\Scripts\python.exe -m unittest discover -s tests -v`, `.venv\Scripts\python.exe -m compileall -q app tests`, and `git diff --check`. Review and commit/push only the scoped checkpoint after acceptance.
+
+**Boundaries:** Fake credentials and temporary fake files only. Do not read or modify the actual root `.env` or credential values, mutate process environment, auto-discover files, install packages, construct providers, start a listener, or make a provider request/call. Preserve the default fail-closed app, first-pilot restrictions, live-action/phase gates, and unrelated working-tree changes. Credential provisioning remains unverified.
+
+### Completion record (2026-10-12)
+
+- Added `load_voice_credentials(environment, env_file=...)` with explicit file loading and environment precedence. It rejects missing/blank values, embedded whitespace, the earlier setup placeholders, unresolved variable references and malformed account SIDs. `SecretStr` fields are excluded from repr and serialization; file/validation failures do not echo supplied values.
+- Added the blank root `.env.example` and declared the already installed `python-dotenv` 1.2.3 library through a compatible direct dependency. No package was installed. The actual `.env` and credential values were not read or changed.
+- Checks: `.venv\Scripts\python.exe -m unittest tests.test_voice_credentials -v` passed (11 tests); `.venv\Scripts\python.exe -m unittest discover -s tests -v` passed (241 tests ran, 9 PostgreSQL integration tests skipped); `.venv\Scripts\python.exe -m compileall -q app tests` and `git diff --check` passed. Git continues to ignore `.env` and `.env.local` while allowing `.env.example`.
+- Token Optimizer setup check: `codex-doctor` was unavailable on PATH, so the installed 5.13.37 `scripts/codex_doctor.py --project "D:\Dev Files\AI Voice receptionist"` was run with the project Python. Result: 11 OK, 3 WARN, 0 FAIL. Warnings cover the custom compact prompt, absent CLI status line and optional project hooks; global hooks are present. No hooks/settings were changed or trust gate bypassed.
+- Next bounded offline work may connect these explicit settings to dependency-injected TAC configuration using fakes. Actual credential provisioning, public ingress authentication/configuration, provider runtime and real-line tests remain unverified and require their existing approvals. Default app behavior and first-pilot restrictions are unchanged.
+
+---
+
 ## Selected Stage 4 offline auth task: verify proxy URL signatures and WebSocket rejection
 
 **Outcome:** Exercise TAC's documented forwarded-host URL reconstruction using a correctly signed fake public webhook URL, and verify a forged WebSocket signature is rejected before the voice handler starts.

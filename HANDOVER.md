@@ -2,7 +2,7 @@
 
 **Project:** AI phone receptionist for UK trades businesses, sold with a website  
 **Status:** Stage 2 local backend work and the Stage 3 offline voice-loop implementation are accepted with fake-only evidence. `app.main.create_application(tac_voice_app=...)` supports explicit TAC app composition; the module-level app remains unmounted and fail-closed by default. Stage 4 provider-runtime, authentication/configuration, and real-line gates remain open. The `lockout_vulnerability` wording is owner-approved and available only behind the per-call script allow-list; no live transfer is configured. Pricing and booking remain disabled.
-**Last updated:** 2026-10-02
+**Last updated:** 2026-10-12
 **Owner:** [your name]
 
 **Companion file:** `ARCHITECTURE.md` — the binding architectural contract. Read it before writing any code.
@@ -18,6 +18,14 @@ Three things before you touch anything:
 1. **`ARCHITECTURE.md` is binding.** Where any agent's generated code conflicts with it, the contract wins. Where the contract is silent, stop and ask rather than assume.
 2. **Everything in Section 2 marked VERIFY must be checked** against live vendor docs before it is hard-coded. Model names, prices, and API shapes in this document come from briefings and may be stale or wrong.
 3. **This is a business, not a technical demo.** The unit economics in Section 3 are the reason it works. If a technical decision threatens the margin, the margin wins.
+
+### Local credential preparation
+
+The root `.env.example` lists `OPENAI_API_KEY`, `TWILIO_ACCOUNT_SID`, and `TWILIO_AUTH_TOKEN` with blank values. Create/fill the ignored root `.env` privately; preserve any existing file and never paste values into chat or logs. The optional file is a local source for backend configuration, not a credential verified with either provider.
+
+`app.voice_credentials.load_voice_credentials(environment, env_file=...)` validates these explicit inputs locally. Pass the server's environment mapping deliberately (for example, `os.environ`); supply a file path only when authorized to load that file. Environment entries override file entries, including blanks, which fail validation. No file discovery or variable expansion occurs. The returned credential fields are excluded from repr and serialization; a server-side caller must deliberately access each `SecretStr.get_secret_value()` when building an approved integration.
+
+Loading configuration does not construct a provider, mount TAC routes, start a server, or authorize a session/call. The module-level `app.main.app` remains closed to telephony. The next composition step must supply the public voice domain, backend model, explicit backend/transcript adapters and approved per-call script allow-list. Public ingress signature handling, live provider behavior and real-line tests remain Stage 4 gates. Actual credential setup has not been checked.
 
 ---
 
