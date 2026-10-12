@@ -37,6 +37,12 @@ The composed app's fake-only recovery checks now cover transcription setup failu
 
 Acceptance on 2026-10-12: 6 targeted tests passed; the full suite ran 255 tests (246 passed, 9 PostgreSQL integration tests skipped), with compileall and diff checks passing. Transport, transcription and persistence dependencies were fakes. Live provider recovery, public ingress, real-line behavior and production database integration remain unverified; Stage 4 and pilot gates stay open. See the top completion record in `CURRENT_TASK.md` for scope and exact checks.
 
+### Offline signed WebSocket checkpoint
+
+Five additional tests now exercise successful WebSocket authentication and the installed TAC stream handler through the composed app. Synthetic PCMU frames reach both model and transcription fake sockets unchanged; model audio is routed back with the registered StreamSid; a completed provider tool event captures only scripted completed transcription, and duplicates execute once. Stop, caller disconnect and model EOF close both fake sockets and retire local call/conversation state. A forged signature or absent signed inbound CallSid context starts no transport. Application code was unchanged.
+
+Acceptance on 2026-10-12: 5 targeted tests passed; the full suite ran 260 tests (251 passed, 9 PostgreSQL integration tests skipped), with compileall and diff checks passing. The real adapter/handler and transcription acknowledgment validation ran against JSON fake sockets; external connection/telemetry and persistence boundaries were faked. Scripted transcription/acknowledgments do not establish real speech recognition, disclosure playback, audio quality, latency or interruption. Actual credentials, ingress, provider runtime, real-line and production database gates remain open; see the top `CURRENT_TASK.md` record for exact scope/checks.
+
 ---
 
 ## 1. Executive summary

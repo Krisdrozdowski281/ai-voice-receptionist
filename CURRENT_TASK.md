@@ -1,5 +1,26 @@
 # Current Task
 
+## Selected Stage 4 offline WebSocket task: signed stream lifecycle and audio routing
+
+**Outcome:** Exercise a successful authenticated WebSocket through the composed FastAPI/TAC app and installed provider handler. Rehearse signed inbound context, stream start, inbound audio fork to GPT-Live and transcription, outbound audio, tool dispatch from completed fake transcription, stop/disconnect and cleanup with fake sockets and in-memory storage.
+
+**Pre-edit scope:** `tests/test_stage4_websocket_rehearsal.py`, `CURRENT_TASK.md`, `BUILD_PLAN.md`, and the current checkpoint section of `HANDOVER.md`. Preserve the actual signature dependencies, WebSocket adapter, registry, provider handler and cleanup code. Replace only external transport/telemetry boundaries with fakes. Expand application scope only if a regression demonstrates a defect, and record the expansion before implementation edits.
+
+**Required checks:** `.venv\Scripts\python.exe -m unittest tests.test_stage4_websocket_rehearsal -v`, `.venv\Scripts\python.exe -m unittest discover -s tests -v`, `.venv\Scripts\python.exe -m compileall -q app tests`, and `git diff --check`. Review/commit/push only the scoped accepted checkpoint.
+
+**Boundaries:** Fake credentials, fictional phone/call/stream IDs, synthetic PCMU payloads and `voice.example.test` only. No real credentials or `.env` reading, provider/telemetry request, listener, phone call, live storage/SMS/transfer, deployment, pricing/booking, RAG, installs or phase-gate change. Fake stream/audio evidence does not verify actual disclosure playback, public ingress, audio quality, latency or full-duplex interruption. Preserve unrelated local edits.
+
+### Completion record (2026-10-12)
+
+- Accepted as an offline checkpoint. Five new tests exercise the real signature dependencies, FastAPI WebSocket adapter, per-call registry, installed TAC 2.5.0 provider handler/model reader and cleanup through the explicitly composed app. External model/transcription wire connections and telemetry use fakes; backend persistence is in memory. The transcription connection manager and acknowledgment checks run normally against JSON fake sockets.
+- Signed inbound TwiML places the automation disclosure before the stream. A valid signed WebSocket starts the call, routes a synthetic 160-byte PCMU frame unchanged to GPT-Live and the transcription sidecar, forwards synthetic model output audio using the registered StreamSid, and dispatches a completed provider tool event using only the sidecar's scripted completed caller text. A duplicate tool event produces one backend capture/result. The scripted transcript does not prove speech recognition accuracy.
+- Stop, explicit caller disconnect and model EOF each retire provider/registry/conversation state and close both fake sockets; the sidecar task finishes. Cleanup uses the installed handler's normal behavior with synthetic model acknowledgments; the tests do not establish live recovery latency. Forged WebSocket signatures are rejected before transport creation, and a signed socket with no signed inbound CallSid context creates no provider/transcription/conversation state.
+- Changed files: `tests/test_stage4_websocket_rehearsal.py`, `CURRENT_TASK.md`, `BUILD_PLAN.md`, and `HANDOVER.md`. No application/vendor code or dependencies changed; no regression requiring an implementation expansion was found.
+- Checks: `.venv\Scripts\python.exe -m unittest tests.test_stage4_websocket_rehearsal -v` passed (5 tests); `.venv\Scripts\python.exe -m unittest discover -s tests -v` passed (260 tests ran: 251 passed, 9 PostgreSQL integration tests skipped); `.venv\Scripts\python.exe -m compileall -q app tests` and `git diff --check` passed. The installed Token Optimizer `codex_doctor.py --project "D:\Dev Files\AI Voice receptionist"` reported 11 OK, 3 WARN, 0 FAIL; no hook/settings changes.
+- Actual credential provisioning, public ingress authentication/configuration, real provider sessions/recovery, disclosure playback/timing, real-line audio/latency/full-duplex interruption and production database integration remain unverified. These tests do not accept Stage 4 or advance the pilot. No real credentials, provider/telemetry request, listener, phone call or paid action was used; unrelated local edits remain outside the checkpoint.
+
+---
+
 ## Selected Stage 4 offline recovery task: transcription/provider failures through composed app
 
 **Outcome:** Rehearse transcription setup failure, unexpected transcription end, failure followed by queued transcript completion, GPT-Live result-send failure and provider cleanup failure using fake sockets/storage through explicit signed app composition. Verify fail-closed transcript/tool behavior, call isolation, cleanup and absence of automatic replay.

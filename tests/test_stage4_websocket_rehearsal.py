@@ -1,0 +1,302 @@
+# Layer: backend/provider integration tests. Verifies ARCHITECTURE.md clauses
+# 6.1, 6.2, 7 and 9 using in-process ASGI and fake wire transports only.
+"""Signed WebSocket stream lifecycle through the installed TAC handler."""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import json
+import unittest
+from contextlib import ExitStack
+from unittest.mock import AsyncMock, patch
+from xml.etree import ElementTree
+
+from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+from tac.core.tac import TAC
+from twilio.request_validator import RequestValidator
+
+from app.backend_tools import BackendTools
+from app.main import create_application
+from app.twilio_app import create_tac_voice_application
+from app.twilio_receptionist_copy import build_receptionist_copy
+from app.twilio_transcript import OpenAIRealtimeConnectionFactory, TRANSCRIPTION_WEBSOCKET_URL
+from app.twilio_voice_config import build_tac_voice_config
+from app.voice_credentials import load_voice_credentials
+from tests.test_backend_tools import FixedAssessor, MemoryAudit, MemoryProblems, MemoryRepository
+from tests.test_twilio_voice_config import FAKE_TWILIO
+from tests.test_voice_credentials import FAKE_ENV
+
+
+MODEL_WEBSOCKET_URL = "wss://api.openai.com/v1/live/sessions"
+CALLER_AUDIO = base64.b64encode(b"\xff" * 160).decode("ascii")
+ASSISTANT_AUDIO = base64.b64encode(b"\xfe" * 160).decode("ascii")
+CALLER_TEXT = "The kitchen tap is dripping."
+
+
+class FakeWireSocket:
+    """JSON wire socket with synthetic acknowledgments and caller turns."""
+
+    def __init__(self, *, transcription: bool = False) -> None:
+        self.transcription = transcription
+        self.events = asyncio.Queue()
+        self.sent = []
+        self.closed = False
+        self.turn = 0
+
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self):
+        event = await self.events.get()
+        if event is None:
+            raise StopAsyncIteration
+        return event
+
+    async def emit(self, event: dict) -> None:
+        await self.events.put(json.dumps(event))
+
+    async def send(self, payload: str) -> None:
+        if self.closed:
+            raise BrokenPipeError("fake wire socket is closed")
+        event = json.loads(payload)
+        self.sent.append(event)
+        if event["type"] == "session.start":
+            await self.emit({"type": "session.started", "session": {"id": "fake-live-session"}})
+        elif event["type"] == "session.close":
+            await self.emit({"type": "session.closed", "event_id": "fake-session-closed"})
+        elif self.transcription and event["type"] == "session.update":
+            await self.emit({"type": "session.updated", "session": event["session"]})
+        elif self.transcription and event["type"] == "input_audio_buffer.append":
+            self.turn += 1
+            item_id = f"fake-caller-{self.turn}"
+            for response in (
+                {"type": "input_audio_buffer.speech_started"},
+                {"type": "input_audio_buffer.speech_stopped"},
+                {"type": "input_audio_buffer.committed", "item_id": item_id},
+                {"type": "conversation.item.input_audio_transcription.completed",
+                 "event_id": f"completed-{self.turn}", "item_id": item_id, "transcript": CALLER_TEXT},
+            ):
+                await self.emit(response)
+
+    async def close(self) -> None:
+        if not self.closed:
+            self.closed = True
+            await self.events.put(None)
+
+
+class Stage4WebSocketRehearsalTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.models = []
+        self.transcripts = []
+        self.backends = {}
+        self.audits = {}
+        self.fallback = AsyncMock(return_value="untrusted fallback")
+        patches = ExitStack()
+        self.addCleanup(patches.close)
+        # Keep SDK telemetry at the external boundary; retain lifecycle logic.
+        for module in (
+            "tac.channels.base", "tac.channels.voice.channel",
+            "tac.channels.voice.media_streams.gpt_live.provider",
+        ):
+            patches.enter_context(patch(f"{module}.track_event"))
+        self.model_connect = patches.enter_context(patch(
+            "tac.channels.voice.media_streams.gpt_live.provider.websockets.connect",
+            new_callable=AsyncMock, side_effect=self.connect_model,
+        ))
+        transcription_factory = OpenAIRealtimeConnectionFactory(
+            "fake-openai-wire-key", websocket_connect=self.connect_transcription,
+        )
+        patches.enter_context(patch(
+            "app.twilio_app.OpenAIRealtimeConnectionFactory", return_value=transcription_factory,
+        ))
+        def make_backend(call_sid):
+            audit = self.audits[call_sid] = MemoryAudit()
+            backend = self.backends[call_sid] = BackendTools(
+                MemoryProblems(), MemoryRepository(), FixedAssessor(),
+                session_id=call_sid, audit=audit,
+            )
+            return backend
+
+        credentials = load_voice_credentials(FAKE_ENV)
+        copy = build_receptionist_copy("Offline Stream Heating")
+        self.voice = create_tac_voice_application(
+            tac=TAC(build_tac_voice_config(credentials, **FAKE_TWILIO)),
+            openai_api_key=credentials.openai_api_key.get_secret_value(),
+            backend_model="test-model-only",
+            session_instructions=copy.session_instructions,
+            disclosure_text=copy.disclosure_text,
+            tool_descriptions=dict(copy.tool_descriptions),
+            backend_factory=make_backend, transcript_provider=self.fallback,
+            clock=lambda: 0.0,
+        )
+        self.host = create_application(tac_voice_app=self.voice.app)
+        self.provider = self.voice.channel._provider
+
+    async def connect_model(self, url, **_kwargs):
+        self.assertEqual(url, MODEL_WEBSOCKET_URL)
+        socket = FakeWireSocket()
+        self.models.append(socket)
+        return socket
+
+    async def connect_transcription(self, url, **_kwargs):
+        self.assertEqual(url, TRANSCRIPTION_WEBSOCKET_URL)
+        socket = FakeWireSocket(transcription=True)
+        self.transcripts.append(socket)
+        return socket
+
+    def headers(self, path: str, form: dict | None = None) -> dict:
+        scheme = "wss" if path == "/ws" else "https"
+        signature = RequestValidator(FAKE_ENV["TWILIO_AUTH_TOKEN"]).compute_signature(
+            f"{scheme}://voice.example.test{path}", form or {},
+        )
+        return {"X-Forwarded-Proto": "https", "X-Forwarded-Host": "voice.example.test",
+                "X-Twilio-Signature": signature}
+
+    def register_inbound(self, client: TestClient, call_sid: str) -> None:
+        form = {"CallSid": call_sid, "From": "+447700900123"}
+        response = client.post("/twiml", data=form, headers=self.headers("/twiml", form))
+        self.assertEqual(response.status_code, 200)
+        root = ElementTree.fromstring(response.text)
+        self.assertEqual([child.tag for child in root], ["Say", "Connect"])
+        self.assertIn("automated assistant for Offline Stream Heating", root.find("Say").text)
+        self.assertEqual(root.find("Connect/Stream").attrib["url"], "wss://voice.example.test/ws")
+
+    async def await_condition(self, predicate) -> None:
+        async def wait():
+            while not predicate():
+                await asyncio.sleep(0.001)
+        await asyncio.wait_for(wait(), timeout=2)
+
+    def wait(self, client: TestClient, predicate) -> None:
+        client.portal.call(self.await_condition, predicate)
+
+    async def receive_output(self, websocket) -> dict:
+        # Bound the in-process TestClient receive so a routing regression fails
+        # instead of leaving the test waiting for a missing outbound frame.
+        message = await asyncio.wait_for(websocket._send_rx.receive(), timeout=2)
+        self.assertEqual(message["type"], "websocket.send")
+        return json.loads(message["text"])
+
+    def start_stream(self, client: TestClient, websocket, call_sid: str) -> None:
+        websocket.send_json({"event": "connected", "protocol": "Call", "version": "1.0.0"})
+        websocket.send_json({"event": "start", "start": {
+            "callSid": call_sid, "streamSid": "MZ-offline-stream",
+            "mediaFormat": {"encoding": "audio/x-mulaw", "sampleRate": 8000, "channels": 1},
+        }})
+        self.wait(client, lambda: bool(self.models) and bool(self.transcripts)
+                  and self.voice.registry.has_active_call(call_sid))
+        self.assertEqual(self.models[0].sent[0]["type"], "session.start")
+        self.assertEqual(self.models[0].sent[0]["session"]["audio"]["format"],
+                         {"type": "audio/pcmu", "rate": 8000})
+        self.assertEqual(self.transcripts[0].sent[0]["type"], "session.update")
+
+    def send_caller_audio(self, client: TestClient, websocket, call_sid: str) -> None:
+        websocket.send_json({"event": "media", "streamSid": "MZ-offline-stream",
+                             "media": {"track": "inbound", "payload": CALLER_AUDIO}})
+        self.wait(client, lambda: self.voice.registry.latest_completed_utterance(call_sid) == CALLER_TEXT)
+        self.assertIn({"type": "session.input_audio.append", "audio": CALLER_AUDIO}, self.models[0].sent)
+        self.assertIn({"type": "input_audio_buffer.append", "audio": CALLER_AUDIO}, self.transcripts[0].sent)
+
+    def assert_retired(self, client: TestClient, call_sid: str, sidecar) -> None:
+        self.wait(client, lambda: not self.voice.registry.has_call(call_sid))
+        self.assertNotIn(call_sid, self.provider._calls)
+        self.assertNotIn(call_sid, self.voice.channel._conversations)
+        self.assertTrue(self.models[0].closed)
+        self.assertTrue(self.transcripts[0].closed)
+        self.assertTrue(sidecar._task.done())
+        self.fallback.assert_not_awaited()
+
+    def test_signed_stream_routes_audio_tools_and_stop_cleanup(self) -> None:
+        call_sid = "CA-websocket-stop"
+        with TestClient(self.host) as client:
+            self.register_inbound(client, call_sid)
+            with client.websocket_connect("/ws", headers=self.headers("/ws")) as websocket:
+                self.start_stream(client, websocket, call_sid)
+                sidecar = self.voice.registry._calls[call_sid].transcript_sidecar
+                self.send_caller_audio(client, websocket, call_sid)
+                event = {"type": "response.event", "event": {
+                    "type": "response.output_item.done", "item": {
+                        "type": "function_call", "status": "completed", "id": "item-capture",
+                        "call_id": "tool-capture", "name": "capture_problem",
+                        "arguments": json.dumps({"raw_text": "forged model text", "session_id": "forged"}),
+                    },
+                }}
+                client.portal.call(self.models[0].emit, event)
+                client.portal.call(self.models[0].emit, event)
+                # This output frame follows both tool events in the fake wire
+                # queue, proving the duplicate was processed before assertions.
+                client.portal.call(self.models[0].emit, {"type": "session.output_audio.delta",
+                                                       "delta": ASSISTANT_AUDIO})
+                self.assertEqual(client.portal.call(self.receive_output, websocket), {
+                    "event": "media", "streamSid": "MZ-offline-stream",
+                    "media": {"payload": ASSISTANT_AUDIO},
+                })
+                outputs = [e for e in self.models[0].sent if e["type"] == "response.item.create"]
+                self.assertEqual(len(outputs), 1)
+                self.assertTrue(json.loads(outputs[0]["item"]["output"])["ok"])
+                self.assertEqual(self.backends[call_sid].utterances, (CALLER_TEXT,))
+                self.assertEqual([event[1] for event in self.audits[call_sid].events], ["capture_problem"])
+                session = self.voice.registry.get_voice_session(call_sid)
+                websocket.send_json({"event": "stop", "streamSid": "MZ-offline-stream"})
+                self.assert_retired(client, call_sid, sidecar)
+                self.assertEqual(session.state.value, "closed")
+                self.assertEqual(sum(e["type"] == "session.close" for e in self.models[0].sent), 1)
+
+    def test_caller_disconnect_retires_both_fake_connections(self) -> None:
+        call_sid = "CA-websocket-disconnect"
+        with TestClient(self.host) as client:
+            self.register_inbound(client, call_sid)
+            with client.websocket_connect("/ws", headers=self.headers("/ws")) as websocket:
+                self.start_stream(client, websocket, call_sid)
+                sidecar = self.voice.registry._calls[call_sid].transcript_sidecar
+                self.send_caller_audio(client, websocket, call_sid)
+                websocket.close(code=1001)
+                self.assert_retired(client, call_sid, sidecar)
+
+    def test_model_disconnect_retires_call_without_waiting_for_caller_stop(self) -> None:
+        call_sid = "CA-websocket-model-ended"
+        with TestClient(self.host) as client:
+            self.register_inbound(client, call_sid)
+            with client.websocket_connect("/ws", headers=self.headers("/ws")) as websocket:
+                self.start_stream(client, websocket, call_sid)
+                sidecar = self.voice.registry._calls[call_sid].transcript_sidecar
+                self.send_caller_audio(client, websocket, call_sid)
+                client.portal.call(self.models[0].close)
+                self.assert_retired(client, call_sid, sidecar)
+
+    def test_forged_websocket_signature_starts_no_transport(self) -> None:
+        call_sid = "CA-websocket-forged"
+        with TestClient(self.host) as client:
+            self.register_inbound(client, call_sid)
+            with self.assertRaises(WebSocketDisconnect) as failure:
+                with client.websocket_connect("/ws", headers=self.headers("/ws") | {
+                    "X-Twilio-Signature": "forged-signature",
+                }):
+                    pass
+            self.assertEqual(failure.exception.code, 1008)
+            self.model_connect.assert_not_awaited()
+            self.assertEqual(self.transcripts, [])
+            self.assertFalse(self.voice.registry.has_active_call(call_sid))
+            self.voice.registry.close_call(call_sid)
+
+    def test_signed_socket_without_signed_call_context_starts_no_transport(self) -> None:
+        call_sid = "CA-websocket-no-inbound"
+        with TestClient(self.host) as client:
+            with patch.object(self.provider.logger, "error") as rejected:
+                with client.websocket_connect("/ws", headers=self.headers("/ws")) as websocket:
+                    websocket.send_json({"event": "start", "start": {
+                        "callSid": call_sid, "streamSid": "MZ-unregistered-stream",
+                    }})
+                    self.wait(client, lambda: rejected.called)
+                    self.assertIn("no signed inbound call context", rejected.call_args.kwargs["error"])
+                    self.model_connect.assert_not_awaited()
+                    self.assertEqual(self.transcripts, [])
+                    self.assertFalse(self.voice.registry.has_call(call_sid))
+                    self.assertNotIn(call_sid, self.provider._calls)
+                    self.assertNotIn(call_sid, self.voice.channel._conversations)
+
+
+if __name__ == "__main__":
+    unittest.main()
