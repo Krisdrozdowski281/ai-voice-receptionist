@@ -1,6 +1,6 @@
 # Stage 4 acceptance and pilot handoff
 
-**Updated:** 2026-10-12. **Status:** offline runtime and provider-adapter batches accepted; Stage 4 live acceptance remains open. Stage 5 has not started. `ARCHITECTURE.md` and `BUILD_PLAN.md` remain authoritative.
+**Updated:** 2026-10-12. **Status:** offline runtime, provider-adapter and operational-control batches accepted; Stage 4 live acceptance remains open. Stage 5 has not started. `ARCHITECTURE.md` and `BUILD_PLAN.md` remain authoritative.
 
 ## Completed local evidence
 
@@ -12,20 +12,23 @@
 - `OwnerNotificationService.run_once(limit=25)` selects a bounded batch (allowed limits 1-100) for one business, retains lease/reconciliation authority in the existing worker, handles per-key failures without starving later work, and monitors overdue queue age. No scheduler starts automatically.
 - `OpenAIProblemAssessor` uses an explicit injected async client/model, existing classification schema and bounded Responses parsing with retries/storage disabled. Unknown/refused/malformed results stop normal flow. `OwnerSmsConfig` and `TwilioOwnerSmsProvider` bind owner-only routing and draft rendering to durable lead data, commit a one-use marker before submitting, persist/fetch a verified SID and preserve unknown outcomes. Real installed-SDK requests were tested against fake/in-memory HTTP only; no live client was configured.
 - `app/stage4_sms_dispatch.sql` proposes version 002 after version 001, preserving prior attempted/unknown actions and known SIDs with dispatch markers during upgrade. It was applied only on the isolated test engine. No production/staging schema was migrated and no application performs auto-migration.
-- Full acceptance: **358 tests passed, zero skipped**, including **15 real PostgreSQL SQL/schema tests** and **8 installed-SDK boundary tests**. Compileall and diff checks passed. SQL ran on cached PostgreSQL 17.11 in a disposable container with no network, no ports/volumes and tmpfs storage; the container was removed afterward. Python DB-API/Redis/provider boundaries remain fakes.
+- Protected PostgreSQL/Redis settings and explicit lazy client factories are implemented. PostgreSQL uses a selected IP/hostname, transactional connections, finite server waits and no automatic retry; libpq environment override names are rejected without reading their values. Redis uses finite socket waits, a capped pool and zero retries/background health pings. Remote hosts require verified TLS and an explicit CA file. The optional `storage` dependency group is declared but not installed. Mock-driver evidence is not actual driver compatibility.
+- `PilotOperations` provides business-scoped aggregate monitoring, bounded expired-record purge and selected lead/session-audit deletion. Lead deletion cascades its outbox. Transactions roll back both purge tables on failure. No endpoint, scheduler or production erasure is enabled; PostgreSQL controls do not cover provider records, backups or Redis erasure on request.
+- Operator-only unknown-SMS recovery verifies the exact rendered lead body and account/SID/recipient/sender/direction through one bounded fetch. The reference and minimal operator audit commit atomically; an active lease, existing reference or expired lead blocks attachment. Concurrent recoveries have one winner. The send marker is never reset. Installed SDK tests use fake HTTP; no recovery request was sent.
+- Latest acceptance: **401 tests passed, zero skipped**, including **22 real PostgreSQL SQL/schema tests** and **10 installed-SDK boundary tests**. Compileall and diff checks passed. SQL ran on cached PostgreSQL 17.11 in a disposable container with no network, no ports/volumes and tmpfs storage; the container was removed afterward. Python DB-API/Redis/provider boundaries remain fakes.
 
 ## Remaining Stage 4 gates
 
 | Gate | Observed state | Evidence needed before acceptance |
 |---|---|---|
 | Credentials and number | Actual values/ownership were not checked | Owner privately configures credentials and runs local preflight; approved provider validation confirms account/number access |
-| PostgreSQL host/driver | Real isolated SQL passed; project `psycopg` driver is absent | Explicit driver installation approval, selected connection factory with timeouts, approved staging schema setup and actual adapter transaction/reconciliation checks |
+| PostgreSQL host/driver | Real isolated SQL passed; protected lazy factory implemented; project `psycopg` driver is absent | Explicit driver installation approval, approved host/schema setup and actual Python adapter transaction/reconciliation checks |
 | Redis host/driver | Explicit injected adapter tested; project `redis` driver is absent | Explicit driver installation approval and actual atomic Lua/TTL tests on an isolated Redis instance before staging |
 | Classification | Responses adapter and actual SDK parsing pass against fake HTTP; no live backend model selected | Explicitly configure/approve the backend model and measure classification/ambiguous-safety behavior, latency and usage in authorized provider tests |
 | Owner SMS | Owner draft/routing, durable dispatch barrier, SDK send/fetch and status mapping pass offline | Owner reviews wording/recipient; approved staging migration and real account/number/status tests; verify manual lost-SID reconciliation before pilot; pending must never be called delivered |
 | Public ingress | Signed in-process HTTP/WebSocket checks pass | Approved host/tunnel/deployment choice, TLS URL and proxy configuration; forwarded headers overwritten at ingress; live forged requests rejected before transports start |
 | Phone behavior | Synthetic PCMU/scripted transcript tests pass | Actual disclosure playback within five seconds, audio quality, latency, interruption, caller corrections, isolation, call completion and failed-provider cleanup recorded over a real line |
-| Operational data controls | Retention fields exist; no purge job installed | Review/configure the existing retention/deletion policy and monitoring for the selected staging/pilot environment |
+| Operational data controls | Scoped purge/deletion/monitoring implemented and SQL-tested; no live job or authenticated operator endpoint | Approve/configure host schedule, alerts, operator authorization and complete data-source deletion coverage; verify actual driver failures/recovery |
 | Pilot entry | No production integration or customer onboarding accepted | Owner explicitly accepts the recorded Stage 4 results and authorizes the after-hours/unanswered lead-capture pilot |
 
 The notification batch's `attempted` count means worker invocations, including keys another worker already claimed. It is not a sent/delivered count. `processing_errors` counts exceptions escaping worker processing; unknown provider outcomes remain represented by the durable outbox. `overdue=None` means the monitor failed, not zero overdue messages. The existing 30-second monitor measures time since queue insertion; call-end-to-delivery timing still needs live instrumentation.
@@ -34,7 +37,32 @@ Twilio `sent` is pending here. Only an identified `delivered` result is delivery
 
 ## Next offline implementation batch
 
-Prepare and review explicit PostgreSQL/Redis driver and local-host setup, bounded connection/client factories, actual isolated Redis Lua/TTL and Python DB-API acceptance, plus retention/monitoring and manual unknown-SMS recovery. Driver installation and staging schema application require their existing explicit setup approval. Provider-adapter coding is now locally accepted; actual storage, host and real-line results remain required before Stage 4 acceptance.
+Approve the prepared driver/local-test-host setup and run actual Python DB-API and Redis Lua/TTL acceptance. The driver installation request is pending; no install was inferred from general continuation. No Redis image is cached, so its download/local instance needs explicit setup approval. Review the operational proposal below, then select/configure approved staging storage, ingress and runtime. Actual storage, host and real-line results remain required before Stage 4 acceptance.
+
+## Prepared storage and operator proposal — not enabled
+
+### Local storage acceptance setup
+
+- Install only the optional storage packages into this checkout's existing `.venv`: `.venv\Scripts\python.exe -m pip install "psycopg[binary]>=3.2,<4" "redis>=5,<7"`. This is an approval item, not an executed command. Record the resolved versions and inspect their actual constructor/retry parameters before accepting runtime compatibility.
+- Proposed next test host: short-lived disposable cached PostgreSQL plus a separately approved Redis image download; tmpfs-only data, no host volumes, TCP bound exclusively to loopback on explicitly selected unused test ports. Approve the image and ports before starting. Use synthetic credentials/data only, inspect isolation before writes, and remove the exact task-created container IDs afterward. This does not select staging/production hosting or apply their schemas.
+- Verify real Python parameter binding, commit/rollback/closure, idempotence, audit/outbox atomicity, lease fencing, timeout and failed-connect behavior. Verify Redis SET NX collisions, business-key isolation, atomic emergency/priority preservation, concurrent appends, TTL refresh/expiry, timeout/cancellation and client `aclose()` lifecycle. Record actual evidence separately from the existing fake/SQL evidence.
+- For remote staging, supply protected username/password settings, approved CA file, selected endpoint and PostgreSQL address; no URL or process-environment credential loader is added. Inject `PostgresConnectionFactory(settings)` and `build_redis_client(settings)` into the existing runtime. Host owns Redis closure and secrets. Server/socket limits do not guarantee a hard end-to-end blocking-thread deadline; verify it under actual failure conditions. No schema or provider work occurs automatically.
+
+### Retention, deletion and monitoring
+
+- Proposed host schedule for owner review: one `PilotOperations(repository).snapshot()` every 30 seconds; one `purge_expired(limit=100)` pass every five minutes, at most ten immediate passes per run. No scheduler is installed. Record only business identifier, start/end time, aggregate counts and sanitized failure category. Retain operational records under the approved host policy.
+- Raise an operator alert for unavailable storage/monitoring, overdue undelivered messages, failed delivery, unknown outcomes or lost references. Interpret lost-reference counts after active processing/leases settle. A failed monitor is unavailable, never zero. Queue age is not call-end-to-delivery latency. Pause intake when required storage is unavailable; do not substitute in-memory success or silently resend.
+- Purge uses stored `expires_at` from the existing six-month schema policy and deletes at most the limit from each table in one transaction. Cascaded outbox rows can exceed the lead limit. Remaining expired rows after the pass ceiling require an operator alert; preview with `snapshot()` before and after. An empty pass can reflect locked rows, so it does not prove completion while the snapshot still reports expired data. Approve the schedule/retention lag and validate it on the selected host before first customer use.
+- Deletion on request requires an authenticated, authorized operator and an explicitly selected business/lead UUID. Quiesce that session and notification processing before deleting; a DB deletion cannot cancel an already dispatched provider request. `delete_lead(uuid)` removes that business's lead/outbox and corresponding session audits atomically; missing/foreign IDs do not delete other audits. A true result confirms DB deletion only. Inventory other records for the subject, Redis state, provider-held data and backups under the approved deletion policy. No voice tool, public endpoint or automatic caller-triggered deletion is exposed.
+
+### Lost-SID recovery
+
+1. Pause processing for the affected business/key and let the active lease expire. Keep the dispatch marker intact. Review provider-console evidence only with explicit provider/account access approval; do not paste message bodies, phone numbers or credentials into chat/logs.
+2. Select one candidate SID and named authorized operator. Obtain approval for one provider GET before calling `provider.recover_unknown(key, sid, operator_id=...)`. The adapter verifies identity and the exact current rendered body including lead identity; changed business wording or absent/changed body fails closed and requires further operator review.
+3. A successful attachment records an operator audit but does not persist delivery status or confirm a new send. Run a separately approved bounded normal notification pass to reconcile the known SID and persist its receipt. Preserve unknown outcomes on fetch/identity/body/storage failure; never clear the marker or create a replacement key as an automatic retry.
+4. Inspect aggregate monitoring and the authorized private record. Terminal failure requires a separately approved business action, not automatic recreation. There is no signed status-callback endpoint or operator UI, and no live recovery has been verified.
+
+Factory API references: [Psycopg connection contract](https://www.psycopg.org/psycopg3/docs/api/connections.html), [Redis 6.4 async client source](https://github.com/redis/redis-py/blob/v6.4.0/redis/asyncio/client.py), [Redis async lifecycle](https://redis.io/docs/latest/develop/clients/redis-py/async/).
 
 ## Proposed first live acceptance package — not authorized
 

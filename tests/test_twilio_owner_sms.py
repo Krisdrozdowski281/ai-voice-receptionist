@@ -69,6 +69,65 @@ class TwilioOwnerSmsTests(unittest.IsolatedAsyncioTestCase):
     async def send(self):
         return await self.provider.send("lead-id", "owner_lead", "sms-key")
 
+    async def test_manual_recovery_verifies_body_and_never_sends(self):
+        self.repository.context = replace(self.repository.context, dispatch_started=True)
+        self.repository.recover_sms_reference = AsyncMock()
+        self.transport.fetch.return_value = message(body=render_owner_sms(self.config, self.repository.context))
+        receipt = await self.provider.recover_unknown("sms-key", REFERENCE, operator_id="operator-1")
+        self.assertIs(receipt.status, SmsDeliveryStatus.PENDING)
+        self.repository.recover_sms_reference.assert_awaited_once_with("sms-key", REFERENCE, "operator-1")
+        self.transport.create.assert_not_awaited()
+        self.repository.finish.assert_not_awaited()
+
+    async def test_recovery_mismatched_body_or_identity_never_attaches(self):
+        self.repository.context = replace(self.repository.context, dispatch_started=True)
+        self.repository.recover_sms_reference = AsyncMock()
+        for wrong in (message(body="different lead"), message(body=render_owner_sms(self.config, self.repository.context), to=SENDER)):
+            self.transport.fetch.return_value = wrong
+            with self.assertRaises(SmsOutcomeUnknown):
+                await self.provider.recover_unknown("sms-key", REFERENCE, operator_id="operator-1")
+        self.repository.recover_sms_reference.assert_not_awaited()
+        self.transport.create.assert_not_awaited()
+
+    async def test_recovery_known_or_unstarted_context_never_fetches(self):
+        for context in (self.repository.context, replace(self.repository.context, dispatch_started=True, provider_reference=REFERENCE)):
+            self.repository.context = context
+            with self.assertRaises(RepositoryConflict):
+                await self.provider.recover_unknown("sms-key", REFERENCE, operator_id="operator-1")
+        self.transport.fetch.assert_not_awaited()
+
+    async def test_recovery_input_validation_precedes_io(self):
+        for reference, operator in (("wrong", "operator"), (REFERENCE, ""), (REFERENCE, "a" * 101), (REFERENCE, "a\n")):
+            with self.assertRaises(ValueError):
+                await self.provider.recover_unknown("sms-key", reference, operator_id=operator)
+        self.repository.sms_dispatch_context.assert_not_awaited()
+
+    async def test_recovery_unavailable_provider_preserves_unknown_state(self):
+        self.repository.context = replace(self.repository.context, dispatch_started=True)
+        self.repository.recover_sms_reference = AsyncMock()
+        self.transport.fetch.side_effect = RuntimeError("private details")
+        with self.assertRaises(SmsOutcomeUnknown) as caught:
+            await self.provider.recover_unknown("sms-key", REFERENCE, operator_id="operator")
+        self.assertEqual(str(caught.exception), "")
+        self.repository.recover_sms_reference.assert_not_awaited()
+
+    async def test_recovery_cancellation_does_not_attach_or_send(self):
+        self.repository.context = replace(self.repository.context, dispatch_started=True)
+        self.repository.recover_sms_reference = AsyncMock()
+        self.transport.fetch.side_effect = asyncio.CancelledError()
+        with self.assertRaises(asyncio.CancelledError):
+            await self.provider.recover_unknown("sms-key", REFERENCE, operator_id="operator")
+        self.repository.recover_sms_reference.assert_not_awaited()
+        self.transport.create.assert_not_awaited()
+
+    async def test_recovery_commit_conflict_propagates_without_send(self):
+        self.repository.context = replace(self.repository.context, dispatch_started=True)
+        self.repository.recover_sms_reference = AsyncMock(side_effect=RepositoryConflict())
+        self.transport.fetch.return_value = message(body=render_owner_sms(self.config, self.repository.context))
+        with self.assertRaises(RepositoryConflict):
+            await self.provider.recover_unknown("sms-key", REFERENCE, operator_id="operator")
+        self.transport.create.assert_not_awaited()
+
     async def test_construction_and_rendering_perform_no_io_and_hide_private_data(self):
         self.transport.create.assert_not_awaited()
         self.repository.sms_dispatch_context.assert_not_awaited()

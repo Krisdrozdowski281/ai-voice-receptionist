@@ -234,6 +234,37 @@ class PostgresRepository:
             return int(cursor.fetchone()[0])
         return await asyncio.to_thread(self._transaction, read)
 
+    async def recover_sms_reference(self, key: str, reference: str, operator_id: str) -> None:
+        """Attach an independently verified SID without clearing the send marker.
+
+        Host-only: caller must first verify account/routing/body through the
+        provider adapter. The attachment and minimal operator audit commit
+        atomically. A live lease, existing SID or expired lead blocks recovery.
+        """
+        if not isinstance(reference, str) or not re.fullmatch(r"SM[0-9a-fA-F]{32}", reference):
+            raise ValueError("a provider message SID is required")
+        if (not isinstance(operator_id, str) or not operator_id.strip()
+                or len(operator_id) > 100 or any(ord(c) < 32 for c in operator_id)):
+            raise ValueError("a nonblank operator identifier of at most 100 characters is required")
+        def write(cursor: Any) -> None:
+            cursor.execute(
+                "WITH attached AS (UPDATE sms_outbox o SET provider_message_reference=%s "
+                "FROM leads l WHERE o.business_id=%s AND o.idempotency_key=%s "
+                "AND o.dispatch_started_at IS NOT NULL AND o.provider_message_reference IS NULL "
+                "AND o.delivery_status='pending' "
+                "AND (o.lease_until IS NULL OR o.lease_until<=CURRENT_TIMESTAMP) "
+                "AND l.business_id=o.business_id AND l.lead_id=o.lead_id "
+                "AND l.expires_at>CURRENT_TIMESTAMP RETURNING l.payload->>'session_id' AS session_id) "
+                "INSERT INTO tool_audit (business_id,session_id,tool_name,arguments,result,latency_seconds) "
+                "SELECT %s,session_id,'operator_sms_recovery',%s::jsonb,%s::jsonb,0 FROM attached RETURNING audit_id",
+                (reference, self.business_id, key, self.business_id,
+                 json.dumps({"operator_id": operator_id, "idempotency_key": key}),
+                 json.dumps({"provider_reference": reference})),
+            )
+            if cursor.fetchone() is None:
+                raise RepositoryConflict()
+        await asyncio.to_thread(self._transaction, write)
+
     async def record(self, session_id: str, tool: str, arguments: dict, result: dict, latency_seconds: float) -> None:
         def write(cursor: Any) -> None:
             cursor.execute(

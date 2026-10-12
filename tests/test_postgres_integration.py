@@ -75,6 +75,150 @@ class PostgresIntegrationTests(unittest.TestCase):
             "'00000000-0000-0000-0000-000000000003',CURRENT_TIMESTAMP + INTERVAL '10 seconds');"
         )
 
+    def operation_statements(self, method, *arguments, **kwargs):
+        import asyncio
+        from unittest.mock import MagicMock
+        from app.pilot_operations import PilotOperations
+        from app.postgres_repository import PostgresRepository
+        connection = MagicMock()
+        connection.autocommit = False
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.fetchone.return_value = (0,) * 8 if method == "snapshot" else (1,)
+        repo = PostgresRepository(lambda: connection, "business", approved_templates=frozenset({"owner_lead"}))
+        target = repo if method == "recover_sms_reference" else PilotOperations(repo)
+        asyncio.run(getattr(target, method)(*arguments, **kwargs))
+        statements = []
+        for call in cursor.execute.call_args_list:
+            sql, parameters = call.args
+            for value in parameters:
+                literal = "NULL" if value is None else "'" + str(value).replace("'", "''") + "'"
+                sql = sql.replace("%s", literal, 1)
+            statements.append(sql)
+        return statements
+
+    def test_operations_purge_boundaries_cascade_and_business_isolation(self):
+        purge = self.operation_statements("purge_expired", limit=1)
+        result = self.query("BEGIN;" + self.lead_sql() + self.leased_sms_sql() + """
+            UPDATE leads SET expires_at=CURRENT_TIMESTAMP-INTERVAL '1 day';
+            INSERT INTO leads (lead_id,business_id,idempotency_key,payload,expires_at)
+            SELECT '00000000-0000-0000-0000-000000000002','business','second',payload,expires_at FROM leads;
+            INSERT INTO leads (lead_id,business_id,idempotency_key,payload,expires_at)
+            SELECT '00000000-0000-0000-0000-000000000004','foreign','foreign',payload,expires_at FROM leads LIMIT 1;
+            INSERT INTO leads (lead_id,business_id,idempotency_key,payload)
+            SELECT '00000000-0000-0000-0000-000000000005','business','unexpired',payload FROM leads LIMIT 1;
+            INSERT INTO tool_audit (business_id,session_id,tool_name,arguments,result,latency_seconds,expires_at)
+            VALUES ('business','s','tool','{}','{}',0,CURRENT_TIMESTAMP-INTERVAL '1 day'),
+                   ('business','s2','tool','{}','{}',0,CURRENT_TIMESTAMP-INTERVAL '1 day'),
+                   ('foreign','s','tool','{}','{}',0,CURRENT_TIMESTAMP-INTERVAL '1 day');
+        """ + ";".join(purge) + ";" + """
+            SELECT count(*) FROM sms_outbox;
+            SELECT count(*) FROM leads WHERE business_id='business';
+            SELECT count(*) FROM leads WHERE business_id='foreign';
+            SELECT count(*) FROM tool_audit WHERE business_id='business';
+            SELECT count(*) FROM tool_audit WHERE business_id='foreign'; ROLLBACK;
+        """)
+        self.assertEqual(result.splitlines(), ["1", "1", "0", "2", "1", "1", "1"])
+
+    def test_operations_delete_selected_lead_and_session_only(self):
+        delete = self.operation_statements("delete_lead", "00000000-0000-0000-0000-000000000001")[0]
+        missing = self.operation_statements("delete_lead", "00000000-0000-0000-0000-000000000099")[0]
+        result = self.query("BEGIN;" + self.lead_sql() + self.leased_sms_sql() + """
+            INSERT INTO tool_audit (business_id,session_id,tool_name,arguments,result,latency_seconds)
+            SELECT 'business',payload->>'session_id','tool','{}','{}',0 FROM leads;
+            INSERT INTO tool_audit (business_id,session_id,tool_name,arguments,result,latency_seconds)
+            SELECT 'foreign',payload->>'session_id','tool','{}','{}',0 FROM leads;
+            INSERT INTO tool_audit (business_id,session_id,tool_name,arguments,result,latency_seconds)
+            VALUES ('business','different','tool','{}','{}',0);
+        """ + missing + ";" + delete + ";" + """
+            SELECT count(*) FROM leads; SELECT count(*) FROM sms_outbox;
+            SELECT count(*) FROM tool_audit; ROLLBACK;
+        """)
+        self.assertEqual(result.splitlines(), ["0", "1", "0", "0", "2"])
+
+    def test_operations_snapshot_identifies_unknown_and_lost_sid_without_pii(self):
+        snapshot = self.operation_statements("snapshot")[0]
+        result = self.query("BEGIN;" + self.lead_sql() + self.leased_sms_sql() + """
+            UPDATE leads SET expires_at=CURRENT_TIMESTAMP-INTERVAL '1 second';
+            UPDATE sms_outbox SET dispatch_started_at=CURRENT_TIMESTAMP, outcome_unknown=true,
+                created_at=CURRENT_TIMESTAMP-INTERVAL '40 seconds';
+            INSERT INTO sms_outbox (business_id,idempotency_key,lead_id,template,delivery_status)
+            SELECT 'business','failed',lead_id,'owner_lead','failed' FROM leads;
+            INSERT INTO sms_outbox (business_id,idempotency_key,lead_id,template,delivery_status,delivered_at)
+            SELECT 'business','delivered',lead_id,'owner_lead','delivered',CURRENT_TIMESTAMP FROM leads;
+        """ + snapshot + ";ROLLBACK;")
+        columns = result.split("|")
+        self.assertEqual(columns[:7], ["1", "0", "1", "1", "1", "1", "1"])
+        self.assertEqual(float(columns[7]), 40)
+
+    def test_manual_recovery_requires_expired_lease_and_audits_exactly_once(self):
+        recovery = self.operation_statements("recover_sms_reference", "dispatch-key", "SM" + "a" * 32, "operator")[0]
+        result = self.query("BEGIN;" + self.lead_sql() + self.leased_sms_sql() + """
+            UPDATE sms_outbox SET dispatch_started_at=CURRENT_TIMESTAMP;
+        """ + recovery + ";SELECT count(*) FROM tool_audit;" + """
+            UPDATE sms_outbox SET lease_until=CURRENT_TIMESTAMP-INTERVAL '1 second';
+        """ + recovery + ";" + recovery + ";" + """
+            SELECT count(*) FROM tool_audit;
+            SELECT provider_message_reference,dispatch_started_at IS NOT NULL,outcome_unknown FROM sms_outbox;
+            ROLLBACK;
+        """)
+        lines = result.splitlines()
+        self.assertEqual(lines[0], "0")
+        self.assertEqual(lines[-2], "1")
+        self.assertEqual(lines[-1], "SM" + "a" * 32 + "|t|f")
+
+    def test_manual_recovery_audit_failure_rolls_back_reference_attachment(self):
+        recovery = self.operation_statements("recover_sms_reference", "dispatch-key", "SM" + "a" * 32, "operator")[0]
+        result = self.query("BEGIN;" + self.lead_sql() + self.leased_sms_sql() + """
+            UPDATE sms_outbox SET dispatch_started_at=CURRENT_TIMESTAMP,lease_until=CURRENT_TIMESTAMP-INTERVAL '1 second';
+            ALTER TABLE tool_audit ADD CHECK (tool_name <> 'operator_sms_recovery');
+            DO $$ BEGIN
+              BEGIN
+        """ + recovery + ";" + """
+                RAISE EXCEPTION 'audit failure was not enforced';
+              EXCEPTION WHEN check_violation THEN NULL; END;
+            END $$;
+            SELECT provider_message_reference IS NULL FROM sms_outbox;
+            SELECT count(*) FROM tool_audit; ROLLBACK;
+        """)
+        self.assertEqual(result.splitlines(), ["t", "0"])
+
+    def test_operations_second_delete_failure_restores_lead_and_outbox(self):
+        purge = self.operation_statements("purge_expired", limit=1)
+        result = self.query("BEGIN;" + self.lead_sql() + self.leased_sms_sql() + """
+            UPDATE leads SET expires_at=CURRENT_TIMESTAMP-INTERVAL '1 day';
+            INSERT INTO tool_audit (business_id,session_id,tool_name,arguments,result,latency_seconds,expires_at)
+            VALUES ('business','s','tool','{}','{}',0,CURRENT_TIMESTAMP-INTERVAL '1 day');
+            CREATE FUNCTION pg_temp.refuse_purge() RETURNS trigger LANGUAGE plpgsql AS $$
+              BEGIN RAISE EXCEPTION 'blocked audit delete' USING ERRCODE='23514'; END $$;
+            CREATE TRIGGER refuse_purge BEFORE DELETE ON tool_audit FOR EACH ROW EXECUTE FUNCTION pg_temp.refuse_purge();
+            DO $$ DECLARE ignored integer; BEGIN
+              BEGIN
+        """ + purge[0].replace("SELECT count(*) FROM deleted", "SELECT count(*) INTO ignored FROM deleted") + ";"
+            + purge[1].replace("SELECT count(*) FROM deleted", "SELECT count(*) INTO ignored FROM deleted") + ";" + """
+                RAISE EXCEPTION 'audit delete was not blocked';
+              EXCEPTION WHEN check_violation THEN NULL; END;
+            END $$;
+            SELECT count(*) FROM leads; SELECT count(*) FROM sms_outbox; SELECT count(*) FROM tool_audit;
+            ROLLBACK;
+        """)
+        self.assertEqual(result.splitlines(), ["1", "1", "1"])
+
+    def test_manual_recovery_concurrent_transactions_attach_only_one_sid(self):
+        key = "recovery-race"
+        first = self.operation_statements("recover_sms_reference", key, "SM" + "a" * 32, "first")[0]
+        second = self.operation_statements("recover_sms_reference", key, "SM" + "b" * 32, "second")[0]
+        self.query(self.lead_sql() + self.leased_sms_sql(key) + """
+            UPDATE sms_outbox SET dispatch_started_at=CURRENT_TIMESTAMP,lease_until=CURRENT_TIMESTAMP-INTERVAL '1 second';
+        """)
+        try:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results = list(pool.map(self.query, ("BEGIN;" + first + ";COMMIT;", "BEGIN;" + second + ";COMMIT;")))
+            self.assertEqual(sum(bool(result) for result in results), 1)
+            self.assertEqual(self.query("SELECT count(*) FROM tool_audit WHERE tool_name='operator_sms_recovery'"), "1")
+            self.assertIn(self.query("SELECT provider_message_reference FROM sms_outbox"), ("SM" + "a" * 32, "SM" + "b" * 32))
+        finally:
+            self.query("DELETE FROM tool_audit; DELETE FROM leads;")
+
     def test_required_payload_fields_are_enforced(self):
         result = self.query("""
             BEGIN;

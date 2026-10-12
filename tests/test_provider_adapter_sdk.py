@@ -3,6 +3,7 @@
 import json
 import inspect
 import unittest
+from dataclasses import replace
 from unittest.mock import AsyncMock
 
 import httpx2
@@ -14,6 +15,8 @@ from twilio.rest import Client
 from app.openai_problem_assessor import OpenAIProblemAssessor
 from app.schemas import SafetyStatus, SmsDeliveryStatus
 from app.twilio_owner_sms import TwilioOwnerSmsProvider, TwilioSmsTransport
+from app.twilio_owner_sms import SmsOutcomeUnknown
+from app.owner_sms import render_owner_sms
 from tests.test_twilio_owner_sms import ACCOUNT, REFERENCE, OWNER, SENDER, FakeDispatchRepository, owner_config
 
 
@@ -114,6 +117,29 @@ class ProviderAdapterSdkTests(unittest.IsolatedAsyncioTestCase):
         await worker.deliver("sms-key")
         self.twilio_http.request.assert_awaited_once()
         self.repository.finish.assert_not_awaited()
+
+    async def test_manual_recovery_uses_one_installed_sdk_get_with_exact_body(self):
+        self.repository.context = replace(self.repository.context, dispatch_started=True)
+        self.repository.recover_sms_reference = AsyncMock()
+        data = json.loads(self.sms_response("delivered").text)
+        data["body"] = render_owner_sms(owner_config(), self.repository.context)
+        self.twilio_http.request.return_value = Response(200, json.dumps(data))
+        receipt = await self.provider.recover_unknown("sms-key", REFERENCE, operator_id="operator")
+        self.assertIs(receipt.status, SmsDeliveryStatus.DELIVERED)
+        self.repository.recover_sms_reference.assert_awaited_once_with("sms-key", REFERENCE, "operator")
+        request = inspect.signature(AsyncTwilioHttpClient.request).bind(
+            None, *self.twilio_http.request.await_args.args, **self.twilio_http.request.await_args.kwargs).arguments
+        self.assertEqual(request["method"], "GET")
+        self.twilio_http.request.assert_awaited_once()
+        self.repository.finish.assert_not_awaited()
+
+    async def test_manual_recovery_installed_sdk_missing_body_remains_unknown(self):
+        self.repository.context = replace(self.repository.context, dispatch_started=True)
+        self.repository.recover_sms_reference = AsyncMock()
+        with self.assertRaises(SmsOutcomeUnknown):
+            await self.provider.recover_unknown("sms-key", REFERENCE, operator_id="operator")
+        self.repository.recover_sms_reference.assert_not_awaited()
+        self.twilio_http.request.assert_awaited_once()
 
     async def test_twilio_transport_rejects_unsafe_client_without_request(self):
         from types import SimpleNamespace

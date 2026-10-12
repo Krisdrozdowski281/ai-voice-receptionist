@@ -29,6 +29,38 @@ class PostgresRepositoryTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("Tap dripping", sql)
         self.assertIn("Tap dripping", arguments[-1])
 
+    async def test_recovery_attachment_and_operator_audit_share_transaction(self):
+        self.cursor.fetchone.return_value = (1,)
+        reference = "SM" + "a" * 32
+        await self.repo.recover_sms_reference("key", reference, "operator")
+        sql, args = self.cursor.execute.call_args.args
+        self.assertIn("INSERT INTO tool_audit", sql)
+        self.assertIn("o.provider_message_reference IS NULL", sql)
+        self.assertIn("o.lease_until<=CURRENT_TIMESTAMP", sql)
+        self.assertIn("l.expires_at>CURRENT_TIMESTAMP", sql)
+        self.assertEqual(args[:4], (reference, "business-1", "key", "business-1"))
+        self.connection.commit.assert_called_once()
+
+    async def test_recovery_conflict_rolls_back_without_audit_success(self):
+        self.cursor.fetchone.return_value = None
+        with self.assertRaises(RepositoryConflict):
+            await self.repo.recover_sms_reference("key", "SM" + "a" * 32, "operator")
+        self.connection.rollback.assert_called_once()
+        self.connection.commit.assert_not_called()
+
+    async def test_recovery_bad_inputs_do_not_open_connection(self):
+        for reference, operator in (("bad", "operator"), ("SM" + "a" * 32, ""), ("SM" + "a" * 32, "x\n")):
+            with self.assertRaises(ValueError):
+                await self.repo.recover_sms_reference("key", reference, operator)
+        self.connection.cursor.assert_not_called()
+
+    async def test_recovery_commit_failure_never_reports_attachment_success(self):
+        self.cursor.fetchone.return_value = (1,)
+        self.connection.commit.side_effect = RuntimeError("commit failed")
+        with self.assertRaises(RuntimeError):
+            await self.repo.recover_sms_reference("key", "SM" + "a" * 32, "operator")
+        self.connection.rollback.assert_called_once()
+
     async def test_duplicate_key_returns_previous_committed_identity(self):
         request = CreateLeadRequest.model_validate(lead_arguments())
         self.cursor.fetchone.side_effect = [None, ("existing", request.payload.model_dump(mode="json"))]

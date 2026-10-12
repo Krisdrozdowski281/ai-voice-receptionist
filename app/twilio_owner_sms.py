@@ -128,3 +128,33 @@ class TwilioOwnerSmsProvider:
         # Persist identity even for an unknown status, so later lookup can recover.
         await self._repository.save_sms_reference(idempotency_key, reference)
         return self._receipt(message, reference)
+
+    async def recover_unknown(self, idempotency_key: str, reference: str, *, operator_id: str) -> DeliveryReceipt:
+        """Operator-only, explicitly approved provider GET; never sends an SMS.
+
+        A lost-SID candidate must match account, route, direction and the exact
+        current approved body including the durable lead UUID. Do not expose
+        this method to the model/caller. An uncertain match leaves state intact.
+        """
+        if (not isinstance(reference, str) or not re.fullmatch(r"SM[0-9a-fA-F]{32}", reference)
+                or not isinstance(operator_id, str) or not operator_id.strip()
+                or len(operator_id) > 100 or any(ord(c) < 32 for c in operator_id)):
+            raise ValueError("valid explicit reference and operator identifier required")
+        context = await self._repository.sms_dispatch_context(idempotency_key)
+        if (context.key != idempotency_key or not context.dispatch_started
+                or context.provider_reference is not None):
+            raise RepositoryConflict()
+        expected_body = render_owner_sms(self._config, context)
+        try:
+            async with asyncio.timeout(3):
+                message = await self._transport.fetch(reference)
+        except Exception:
+            raise SmsOutcomeUnknown() from None
+        self._identity(message, reference=reference)
+        if getattr(message, "body", None) != expected_body:
+            raise SmsOutcomeUnknown() from None
+        receipt = self._receipt(message, reference)
+        await self._repository.recover_sms_reference(idempotency_key, reference, operator_id)
+        # Normal fenced worker processing will persist the delivery receipt.
+        # This return value alone does not mark the outbox delivered.
+        return receipt

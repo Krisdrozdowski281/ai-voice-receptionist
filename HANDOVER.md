@@ -398,6 +398,8 @@ Keep ephemeral conversation state and active holds in Redis as defined by clause
 
 ## 11. First 7 days
 
+**Stage 4 operations preparation (2026-10-12):** Backend-only `PilotOperations` now supports aggregate monitoring, bounded six-month-expiry purge and selected business/lead/session-audit deletion; lead removal cascades its outbox. No schedule or endpoint is deployed. Operator-only SMS recovery verifies the exact lead notification and provider identity before committing a lost SID plus minimal operator audit atomically; no automatic resend or marker reset. Protected lazy PostgreSQL/Redis factories are prepared with finite waits and no retries. Optional drivers remain absent and installation approval is pending. Final offline acceptance: 401 tests passed, zero skipped, including 22 real isolated SQL checks and 10 intercepted-SDK checks. No credentials or provider request were used. Before first customer, approve/verify actual storage, jobs/alerts/operator authorization, Redis/provider/backup deletion coverage, ingress and real calls. See the concrete proposal and remaining gates in `STAGE_4_ACCEPTANCE.md`; Stage 4 remains open.
+
 1. Verify every item in Section 2 against live vendor docs, recording date and URL
 2. Write and freeze `ARCHITECTURE.md` with the approved amendments
 3. Provision accounts: Twilio, Neon/Supabase, Upstash, Ideal Postcodes

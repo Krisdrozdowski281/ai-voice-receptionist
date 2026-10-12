@@ -113,6 +113,8 @@ Latest local continuation: Stage 2 local backend implementation and acceptance c
 
 ### Stage 4 — Add the production telephony bridge
 
+**Operational-control checkpoint (2026-10-12):** Protected lazy storage factories, business-scoped retention/deletion/aggregate monitoring and operator-only lost-SID recovery are implemented. Recovery verifies the exact lead body and provider identity; attachment and operator audit are atomic, with one concurrent winner and no resend. Optional storage dependencies are declared but not installed. Added 43 regressions; final full acceptance **401 passed, zero skipped**, including 22 actual isolated PostgreSQL SQL checks and 10 installed-SDK checks with intercepted HTTP. Compileall/diff checks passed and the isolated test engine was removed. Actual Python storage drivers/Redis, configured jobs/operator authorization, host/ingress and real-line acceptance remain open. Driver installation approval is pending; Stage 4 is not closed and Stage 5 has not started. The concrete setup/operations proposal is in `STAGE_4_ACCEPTANCE.md`.
+
 - Implement only the transport selected in Stage 1.
 - Verify real-line audio quality, latency, interruption handling, call lifecycle, tool control, and recovery from failures.
 - Do not use Twilio ConversationRelay as the GPT-Live audio transport unless compatibility testing proves that direct GPT-Live audio interaction is preserved.
