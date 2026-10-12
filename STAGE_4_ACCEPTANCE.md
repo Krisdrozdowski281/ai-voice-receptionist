@@ -2,6 +2,8 @@
 
 **Updated:** 2026-10-12. **Status:** offline runtime, provider-adapter and operational-control batches accepted; Stage 4 live acceptance remains open. Stage 5 has not started. `ARCHITECTURE.md` and `BUILD_PLAN.md` remain authoritative.
 
+**Owner checkpoint acceptance (2026-10-12):** Kris accepted the completed offline operational-control checkpoint `b123d96` and requested that its task record be kept. The detailed scope, 401-test evidence and Git handoff remain in `CURRENT_TASK.md`. Remaining setup/live gates below are unchanged; this is not Stage 4 closure or pilot authorization.
+
 ## Completed local evidence
 
 - Explicit local configuration validation and protected TAC config; no implicit credential loading or provider setup.

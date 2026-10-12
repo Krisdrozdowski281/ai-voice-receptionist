@@ -10,6 +10,8 @@
 
 **Status:** Accepted as an offline operational-control checkpoint. Stage 4 remains open until actual storage/host/live acceptance and owner pilot approval.
 
+**Owner acceptance recorded (2026-10-12):** Kris said, "I accept and keep task record." Acceptance is recorded for the completed offline checkpoint `b123d962d783fd450ea1f92ff471a3c89a32a41d`, pushed and verified on `origin/main`, with the 401-test result and remaining gates retained below. This acceptance does not close Stage 4 or approve driver installation, storage-host setup, staging migration, provider requests, real calls or pilot entry. No new implementation or external business action is part of this record update. Check: review this documentation diff and run `git diff --check`; scoped documentation commit/push to the verified existing branch/upstream.
+
 **Scope extension before editing:** Add explicit protected PostgreSQL/Redis settings and lazy storage-client factories in `app/storage_clients.py`, with mock-driver configuration/failure tests. Fixed timeout/retry/TLS/pool parameters cannot be overridden through connection URLs. Declare an optional `storage` dependency group without installing it. Constructor/client creation must not connect or start background work; production connectivity, DNS timing, actual drivers and Redis Lua remain unverified until approved setup.
 
 ### Completion record (2026-10-12)
