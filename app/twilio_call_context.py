@@ -135,7 +135,7 @@ class TwilioCallRegistry:
         async def context_for_call() -> TrustedCallContext:
             binding = self._calls.get(call_sid)
             if binding is not None and binding.transcript_sidecar is not None:
-                utterance = binding.completed_utterance
+                utterance = self.latest_completed_utterance(call_sid)
             else:
                 utterance = transcript_provider(call_sid)
                 if inspect.isawaitable(utterance):
@@ -155,6 +155,11 @@ class TwilioCallRegistry:
     def has_call(self, call_sid: str) -> bool:
         self._purge_expired()
         return call_sid in self._calls
+
+    def has_active_call(self, call_sid: str) -> bool:
+        self._purge_expired()
+        binding = self._calls.get(call_sid)
+        return binding is not None and binding.started
 
     def mark_started(self, call_sid: str) -> None:
         self._purge_expired()
@@ -295,6 +300,8 @@ class PerCallGPTLiveProvider(GPTLiveProvider):
         return conv_id
 
     async def _handle_function_call(self, conv_id: str, item: dict[str, Any]) -> None:
+        if not self.call_registry.has_active_call(conv_id):
+            return
         call_id = item.get("call_id")
         name = item.get("name")
         item_id = item.get("id")

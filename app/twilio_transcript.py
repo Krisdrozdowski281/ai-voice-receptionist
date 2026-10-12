@@ -320,6 +320,8 @@ class CallerTranscriptSidecar:
             await connection.send({"type": "input_audio_buffer.append", "audio": payload})
 
     def _accept_completion(self, event: dict[str, Any]) -> None:
+        if self._failed or self._closed:
+            return
         item_id = event.get("item_id")
         event_id = event.get("event_id")
         transcript = event.get("transcript")

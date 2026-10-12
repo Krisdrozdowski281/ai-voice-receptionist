@@ -31,6 +31,12 @@ The protected config can be passed explicitly to `TAC(config)` and then the exis
 
 Loading/building configuration does not mount TAC routes, start a server, or authorize a session/call. The module-level `app.main.app` remains closed to telephony. Public ingress signature handling, live provider behavior and real-line tests remain Stage 4 gates. Actual credential setup has not been checked; the owner requested continued offline work while Twilio credentials are unavailable (2026-10-12).
 
+### Offline failure recovery checkpoint
+
+The composed app's fake-only recovery checks now cover transcription setup failure, unexpected transcription end, queued completion after transcription failure, model-result send failure, provider cleanup failure and a tool event before stream start. Queued transcript completion cannot restore trusted text after failure/closure; the tool-context adapter uses the failure-aware transcript getter. Tool events for pending or retired calls are ignored. Tests verify other active calls continue, forged model text is rejected, normal postcode flow stops without trusted transcript evidence, and result-send failure does not replay backend work.
+
+Acceptance on 2026-10-12: 6 targeted tests passed; the full suite ran 255 tests (246 passed, 9 PostgreSQL integration tests skipped), with compileall and diff checks passing. Transport, transcription and persistence dependencies were fakes. Live provider recovery, public ingress, real-line behavior and production database integration remain unverified; Stage 4 and pilot gates stay open. See the top completion record in `CURRENT_TASK.md` for scope and exact checks.
+
 ---
 
 ## 1. Executive summary

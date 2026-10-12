@@ -1,5 +1,27 @@
 # Current Task
 
+## Selected Stage 4 offline recovery task: transcription/provider failures through composed app
+
+**Outcome:** Rehearse transcription setup failure, unexpected transcription end, failure followed by queued transcript completion, GPT-Live result-send failure and provider cleanup failure using fake sockets/storage through explicit signed app composition. Verify fail-closed transcript/tool behavior, call isolation, cleanup and absence of automatic replay.
+
+**Pre-edit scope:** `tests/test_stage4_failure_recovery.py`, `CURRENT_TASK.md`, `BUILD_PLAN.md`, and the current recovery section of `HANDOVER.md`. Use the protected TAC configuration and existing app factories with fake dependencies. Expand implementation scope only after a regression demonstrates a defect, and record that expansion before editing implementation.
+
+**Required checks:** `.venv\Scripts\python.exe -m unittest tests.test_stage4_failure_recovery -v`, `.venv\Scripts\python.exe -m unittest discover -s tests -v`, `.venv\Scripts\python.exe -m compileall -q app tests`, and `git diff --check`. Review/commit/push only the scoped checkpoint after acceptance.
+
+**Boundaries:** Continue without real credentials per owner instruction. Fake keys, fictional business/phone/call IDs, fake completed transcription and `voice.example.test` only. No real `.env` or credential reading, provider request/session, listener, phone call, live database/SMS/transfer, deployment, pricing/booking, RAG, installs or phase-gate change. The tests prove local adapter behavior, not production recovery. Preserve unrelated work.
+
+**Recorded implementation expansion:** The initial targeted run executed 5 tests: 3 passed, 1 failed and 1 errored. Queued transcript completion repopulated the trusted cache after transcription failure, and a late provider tool event attempted to create a session after cleanup removed the call. Expand scope to `app/twilio_transcript.py` and `app/twilio_call_context.py`: stop accepting completions after failure/closure, read transcript authority through the existing failure-aware getter, and ignore tool events without a started registered call. Keep provider retry and cleanup behavior unchanged.
+
+### Completion record (2026-10-12)
+
+- Accepted as an offline checkpoint. The regression tests reproduced both defects before the implementation changes. Transcription completion is now ignored after failure/closure, and trusted tool context reads the failure-aware transcript getter. Provider function calls without a started registered call are ignored, so retired or pending calls cannot create a voice session from late/early events.
+- Added six composed-app failure tests using signed fake inbound requests, fake sockets/transcription and in-memory backend dependencies: transcription setup failure, unexpected transcription end with stale text, completion queued after failure, model-result send failure without backend replay, cleanup failure followed by a late tool event, and a tool event before stream start. Healthy parallel calls continue; failed transcript capture rejects model-forged text and prevents normal postcode flow; no fallback transcript or automatic provider retry is used.
+- Changed files: `app/twilio_call_context.py`, `app/twilio_transcript.py`, `tests/test_stage4_failure_recovery.py`, `CURRENT_TASK.md`, `BUILD_PLAN.md`, and `HANDOVER.md`. No vendor files or dependencies changed.
+- Checks: `.venv\Scripts\python.exe -m unittest tests.test_stage4_failure_recovery -v` passed (6 tests); `.venv\Scripts\python.exe -m unittest discover -s tests -v` passed (255 tests ran: 246 passed, 9 PostgreSQL integration tests skipped); `.venv\Scripts\python.exe -m compileall -q app tests` and `git diff --check` passed. The installed Token Optimizer `codex_doctor.py --project "D:\Dev Files\AI Voice receptionist"` reported 11 OK, 3 WARN, 0 FAIL; no hooks/settings changes.
+- Actual credential provisioning, public ingress, live provider disconnect/cleanup behavior, real-line audio/latency/interruption, and production database integration remain unverified. These fake-only results do not accept Stage 4 or advance the pilot. No provider request, server listener, real call, paid action or deployment occurred. Unrelated working-tree files remain outside this checkpoint.
+
+---
+
 ## Selected Stage 4 offline configuration task: adapt credentials to protected TAC config
 
 **Outcome:** Build the selected TAC SDK's voice configuration from an explicitly supplied `VoiceCredentials` object plus Twilio API key/secret, phone number and public domain. Keep SDK-compatible string fields available internally while excluding credentials and the phone number from repr/serialization. Verify the result through the existing signed fake inbound app path.
