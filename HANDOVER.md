@@ -2,7 +2,7 @@
 
 **Project:** AI phone receptionist for UK trades businesses, sold with a website  
 **Status:** Stage 4 (offline provider-runtime integration) is accepted as an offline checkpoint; Stage 4 stays open until live acceptance. Pricing and booking are disabled. The module-level app is closed to telephony by default.
-**Last updated:** 2026-10-12
+**Last updated:** 2026-11-14
 **Owner:** [your name]
 
 **Companion files:** `ARCHITECTURE.md` (binding contract, read before writing code), `CURRENT_TASK.md` (active task), `BUILD_PLAN.md` (stage order), `STAGE_4_ACCEPTANCE.md` (gate matrix and proposals), `HANDOVER_CHECKPOINTS.md` (dated acceptance history).
@@ -21,6 +21,7 @@
 ### Next gates (in order)
 
 1. Owner adds credentials privately to the ignored `.env`, then runs the local preflight (below).
+1a. Owner also fills the business, owner-SMS and storage settings and runs `python -m app.pilot_host_config --env-file .env`.
 2. Approval to install the optional `storage` drivers, then approved disposable Redis and storage acceptance.
 3. Approved staging database and schema 001 then `app/stage4_sms_dispatch.sql` (version 002), applied only by an approved operator.
 4. Owner review of SMS wording, recipient and backend model; public ingress and signature checks.
@@ -59,6 +60,30 @@ For server process variables instead, use `--use-environment`. To combine both s
 The JSON report contains setting names/statuses only, never credentials, phone/domain values, paths or internal errors. It reports all missing fields together; once complete, it reports the first invalid field. `present` does not mean individually validated. Unreadable files return `unavailable` with fields `unchecked`; they do not fall back. Exit 0 means local syntax passed; exit 1 means incomplete/invalid/unavailable input; unsupported/malformed arguments return a fixed error and exit 2. Every report records `live_verification=not_performed`.
 
 This command builds no provider clients, mounts no routes and starts no server/call. Valid syntax does not verify provider credential ownership, phone capabilities, public ingress, backend adapters or production readiness, and grants no live approval.
+
+### Pilot host assembly (offline, 2026-11-14)
+
+The whole pilot process can now be assembled from one explicit settings source. Nothing starts unless an operator runs the serve command, and serving with real credentials answers real calls, so it needs the owner's explicit approval.
+
+Check the full configuration (names and statuses only, never values):
+
+```powershell
+.venv\Scripts\python.exe -m app.pilot_host_config --env-file .env
+```
+
+It covers the seven voice settings plus `PILOT_BUSINESS_ID`, `PILOT_BUSINESS_NAME`, `PILOT_VOICE_BACKEND_MODEL`, `OWNER_SMS_RECIPIENT`, `OWNER_SMS_SENDER` and the `POSTGRES_*`/`REDIS_*` endpoint settings listed in `.env.example`. Four optional settings stay closed when blank: `PILOT_CLASSIFICATION_MODEL` (no model means assessment stays unknown and normal flow is blocked), `PILOT_APPROVED_SCRIPTS` (comma-separated existing fixed script IDs; blank means no safety script can be read aloud, so list the owner-approved IDs deliberately), and the two CA files (required whenever TLS is on; TLS may be off only for loopback).
+
+Assemble without starting anything (a dry run that reports a fixed status):
+
+```powershell
+.venv\Scripts\python.exe -m app.pilot_host --env-file .env
+```
+
+`--serve` starts the listener on `127.0.0.1:8000` by default (`--bind-host`, `--port`). `--enable-notifications` runs owner SMS passes and `--enable-operations` runs monitoring snapshots and expired-record purges; both are off unless given. The worker uses the proposed cadence in `STAGE_4_ACCEPTANCE.md` (notifications every 5 seconds with a batch of 25, snapshot every 30 seconds, purge every five minutes with at most ten passes of 100) and logs aggregate counts only.
+
+The pinned Twilio Agent Connect SDK sends usage telemetry keyed by the Twilio account SID to a third-party analytics service unless `TAC_ANALYTICS_DISABLED=true` is set before its first event. The host command sets that switch itself, and `build_pilot_host` refuses to assemble while telemetry is active unless `--allow-sdk-telemetry` / `allow_sdk_telemetry=True` is given deliberately.
+
+Evidence is fake-only: 29 new tests; full suite 430 tests (408 passed, 22 PostgreSQL integration tests skipped without the disposable container). The storage drivers are still not installed, so the dry run reports `storage_driver_unavailable` once the settings are valid. No real setting, driver, connection, listener, call or SMS was exercised.
 
 Dated acceptance records for the runtime, notification, provider-adapter, recovery, WebSocket, lead-flow and operations checkpoints are in `HANDOVER_CHECKPOINTS.md`.
 

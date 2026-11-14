@@ -76,7 +76,7 @@ class PilotApplication:
 def compose_pilot_application(
     *, tac: TAC, credentials: VoiceCredentials, backend: PilotBackendRuntime,
     business_name: str, backend_model: str, transcript_provider: TranscriptProvider,
-    clock: Callable[[], float] = monotonic,
+    clock: Callable[[], float] = monotonic, lifespan: Any = None,
 ) -> PilotApplication:
     """Explicit opt-in host composition; caller owns client setup/live approval.
 
@@ -114,4 +114,4 @@ def compose_pilot_application(
         disclosure_text=copy.disclosure_text, tool_descriptions=dict(copy.tool_descriptions),
         backend_factory=backend.backend_for_call, transcript_provider=transcript_provider, clock=clock,
     )
-    return PilotApplication(create_application(tac_voice_app=voice.app), voice, backend)
+    return PilotApplication(create_application(tac_voice_app=voice.app, lifespan=lifespan), voice, backend)

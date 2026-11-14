@@ -10,6 +10,8 @@ providers, or starts a server itself.
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
@@ -23,12 +25,13 @@ from app.browser_sessions import (
 APP_TITLE = "uk-trades-ai-receptionist"
 APP_VERSION = "0.1.0"
 
-def create_application(*, tac_voice_app: FastAPI | None = None) -> FastAPI:
+def create_application(*, tac_voice_app: FastAPI | None = None, lifespan: Any = None) -> FastAPI:
     """Create the host app, optionally composing an explicitly built TAC app.
 
     The voice app is mounted at the root after the host's own routes so its
     configured TwiML and WebSocket paths remain unchanged. The default global
-    app below passes no voice app and therefore remains fail-closed.
+    app below passes no voice app and therefore remains fail-closed. An
+    explicit host may supply a lifespan to own its worker and client shutdown.
     """
     host_app = FastAPI(
         title=APP_TITLE,
@@ -36,6 +39,7 @@ def create_application(*, tac_voice_app: FastAPI | None = None) -> FastAPI:
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
+        lifespan=lifespan,
     )
     host_app.state.browser_session_service = None
 

@@ -1,5 +1,28 @@
 # Current Task
 
+## Selected Stage 4 batch: explicit pilot host assembly and bounded worker (Claude, 2026-11-14)
+
+**Pre-edit scope:** Add `app/pilot_host_config.py` (explicit mapping/file loader and names-only preflight for the full host settings: voice, business, models, owner SMS routing, script allow-list, PostgreSQL and Redis), `app/pilot_worker.py` (explicitly started, bounded notification/snapshot/purge loops using the already proposed 30-second snapshot and five-minute/ten-pass purge schedule; aggregate sanitized records only) and `app/pilot_host.py` (one explicit assembly of the existing lazy storage factories, runtime, assessor, SMS provider and composed app, with lifespan-owned worker/client shutdown and an opt-in serve command). Extend `app/main.py` and `app/pilot_runtime.py` only to pass an optional lifespan. Add unit/failure-path tests with fakes. Update `.env.example`, `STAGE_4_ACCEPTANCE.md`, `BUILD_PLAN.md` and `HANDOVER.md`.
+
+**Checks:** targeted new tests; full `.venv\Scripts\python.exe -m unittest discover -s tests`; `.venv\Scripts\python.exe -m compileall -q app tests`; `git diff --check`; diff review; scoped commit/push to verified `origin/main`.
+
+**Boundaries:** Credentials are intentionally absent (the owner adds them later); none are read. No install/download, provider request, server start, real call/SMS, staging/production write or phase advancement. Workers and notifications default to off; the module-level `app.main.app` stays closed. Safety scripts, wording and triage are unchanged. The 14 tool contracts are unchanged.
+
+**Status:** Implemented and checked offline; awaiting owner review. Stage 4 remains open.
+
+### Completion record (2026-11-14)
+
+- `app/pilot_host_config.py`: `load_pilot_host_settings` validates an explicit mapping/file into protected settings (voice, business, models, owner SMS routing, script allow-list, PostgreSQL, Redis). Errors and the `python -m app.pilot_host_config` report contain setting names/statuses only. Optional settings default closed: no classification model, empty script allow-list, no CA file.
+- `app/pilot_worker.py`: `PilotWorker` repeats the existing bounded notification, snapshot and purge passes on an explicit schedule; it adds no retry/resend/deletion rule. Failures become `unavailable` with `attention`, never zero/healthy. Records are aggregate counts only; a failing record sink does not stop passes.
+- `app/pilot_host.py`: `build_pilot_host` assembles existing factories/adapters with no I/O; notifications and operations are opt-in; the lifespan starts an enabled worker and closes clients. `python -m app.pilot_host` is a dry run unless `--serve` is given, binds loopback by default and prints fixed statuses.
+- Finding: TAC 2.5.0 sends usage telemetry (account SID) to a third-party analytics service unless `TAC_ANALYTICS_DISABLED=true`. Assembly now fails closed while telemetry is active unless explicitly allowed; recorded as a new gate.
+- `app/main.py` and `app/pilot_runtime.py` gained only an optional `lifespan` argument.
+- Checks: `tests.test_pilot_host_config` (10), `tests.test_pilot_worker` (8), `tests.test_pilot_host` (11) passed. Full `.venv\Scripts\python.exe -m unittest discover -s tests`: **430 tests, OK, 22 skipped** (the PostgreSQL integration tests; no disposable container was started because no SQL changed). `compileall` and `git diff --check` passed. Real dry runs without settings returned `invalid_configuration` / `incomplete` as expected.
+- Not verified: real settings, storage drivers (still not installed), connections, uvicorn serving, ingress/proxy headers, worker behaviour on a real host, any provider request, call or SMS. The worker cadence and notification interval are proposals awaiting owner approval.
+- Changed files: the three new modules and their three test files, `app/main.py`, `app/pilot_runtime.py`, `.env.example`, `CURRENT_TASK.md`, `STAGE_4_ACCEPTANCE.md`, `BUILD_PLAN.md`, `HANDOVER.md`. Unrelated stage-runner edits, `.cline/`, `.codex-remote-attachments/` and `grep_arch.py` preserved.
+
+---
+
 ## Selected Stage 4 batch: operational controls and manual SMS recovery
 
 **Pre-edit scope:** Add `app/pilot_operations.py` with explicitly invoked, business-scoped PostgreSQL retention previews, bounded expired-record purge, lead/session deletion and aggregate notification/retention monitoring. Add a manual lost-SID recovery path to the existing SMS provider/repository, verifying provider identity and exact rendered lead body before an atomic audited reference attachment. Add unit/failure-path and isolated SQL regression tests. Update acceptance/build/handover records and supply concrete storage/host setup and operator instructions. Preserve all 14 voice tools and closed defaults.

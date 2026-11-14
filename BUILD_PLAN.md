@@ -113,6 +113,8 @@ Latest local continuation: Stage 2 local backend implementation and acceptance c
 
 ### Stage 4 — Add the production telephony bridge
 
+**Host-assembly checkpoint (2026-11-14, Claude):** `app/pilot_host_config.py`, `app/pilot_worker.py` and `app/pilot_host.py` add an explicit names-only settings loader/preflight, bounded opt-in worker loops and one explicit host assembly with a dry-run/serve command. Defaults stay closed; the module-level app is unchanged; SDK telemetry must be disabled before assembly. Added 29 fake-only tests; full suite 430 tests with 22 PostgreSQL integration tests skipped in this run; compileall and diff checks passed. No driver install, connection, listener, provider request or live action. Stage 4 remains open.
+
 **Operational-control checkpoint (2026-10-12):** Protected lazy storage factories, business-scoped retention/deletion/aggregate monitoring and operator-only lost-SID recovery are implemented. Recovery verifies the exact lead body and provider identity; attachment and operator audit are atomic, with one concurrent winner and no resend. Optional storage dependencies are declared but not installed. Added 43 regressions; final full acceptance **401 passed, zero skipped**, including 22 actual isolated PostgreSQL SQL checks and 10 installed-SDK checks with intercepted HTTP. Compileall/diff checks passed and the isolated test engine was removed. Actual Python storage drivers/Redis, configured jobs/operator authorization, host/ingress and real-line acceptance remain open. Driver installation approval is pending; Stage 4 is not closed and Stage 5 has not started. The concrete setup/operations proposal is in `STAGE_4_ACCEPTANCE.md`.
 
 - Implement only the transport selected in Stage 1.
