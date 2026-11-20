@@ -1,5 +1,15 @@
 # Current Task
 
+## Continuation review (Codex, 2026-11-20)
+
+**Record-only scope:** Review the existing Stage 4 host-assembly checkpoint and rerun its documented fake-only checks. Preserve the pending owner acceptance and setup/live gates. Update this task record only; check the actual documentation diff and `git diff --check`, then commit/push that file to the verified existing branch/upstream. No new implementation scope is selected.
+
+**Result:** Reviewed checkpoint `d30e789b831e147a7c5acfad5cf56e8a1e5ef8b5`. With `TAC_ANALYTICS_DISABLED=true` set for the test process, `.venv\Scripts\python.exe -m unittest tests.test_pilot_host_config tests.test_pilot_worker tests.test_pilot_host -v` passed **29 tests**, zero skips, in 4.863 seconds. These use fake storage/provider boundaries and do not establish live readiness. The installed Token Optimizer 5.13.73 `codex_doctor.py --project "D:\Dev Files\AI Voice receptionist"` reported **18 OK, 4 WARN, 0 FAIL**; no hook/settings changes. Module-presence checks confirm `psycopg` and `redis` are still absent; no credential values or `.env` were read.
+
+**Outstanding work and boundary:** The host checkpoint below still awaits owner review; this technical check does not manufacture acceptance. Kris's latest requested email wording is complete. Kris has stated the intention to discontinue Twilio over its onboarding information requests; this run therefore does not restart Twilio setup or enable its host. A browser-microphone prototype was recommended in the conversation, but its implementation was not subsequently requested. No transport/provider replacement is inferred. Driver installation and local test-host setup remain pending approval; live provider tests, calls/SMS, serving/deployment and Stage 5 entry remain unapproved. Continue after the owner selects the next setup/test path. Existing unrelated stage-runner changes, `.cline/`, `.codex-remote-attachments/` and `grep_arch.py` are preserved.
+
+---
+
 ## Selected Stage 4 batch: explicit pilot host assembly and bounded worker (Claude, 2026-11-14)
 
 **Pre-edit scope:** Add `app/pilot_host_config.py` (explicit mapping/file loader and names-only preflight for the full host settings: voice, business, models, owner SMS routing, script allow-list, PostgreSQL and Redis), `app/pilot_worker.py` (explicitly started, bounded notification/snapshot/purge loops using the already proposed 30-second snapshot and five-minute/ten-pass purge schedule; aggregate sanitized records only) and `app/pilot_host.py` (one explicit assembly of the existing lazy storage factories, runtime, assessor, SMS provider and composed app, with lifespan-owned worker/client shutdown and an opt-in serve command). Extend `app/main.py` and `app/pilot_runtime.py` only to pass an optional lifespan. Add unit/failure-path tests with fakes. Update `.env.example`, `STAGE_4_ACCEPTANCE.md`, `BUILD_PLAN.md` and `HANDOVER.md`.
