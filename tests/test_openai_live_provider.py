@@ -13,7 +13,7 @@ from app.voice_session import SessionState, VoiceSession
 
 
 SESSION_CONFIG = {
-    "model": "gpt-live-1",
+    "model": "gpt-live-1.2",
     "delegation": {"type": "responses"},
     "instructions": "server-owned test prompt",
 }

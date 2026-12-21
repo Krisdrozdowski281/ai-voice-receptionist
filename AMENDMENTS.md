@@ -122,4 +122,8 @@ Applied in architectural version 1.3 for the requested Stage 2 fix. Vulnerable-o
 
 Applied in architectural version 1.4 after owner confirmation on 2026-09-30. The browser may carry direct WebRTC audio to OpenAI after backend-mediated SDP exchange; it never receives the project API key or owns tools. Session creation remains disabled until backend authentication, authorisation, rate limiting and sideband control are verified. This narrows the prior browser-to-backend-only rule for media only; no telephony or paid session is authorised by this amendment.
 
+## A12. Voice model is GPT-Live-1.2
+
+Applied in architectural version 1.5 after owner approval on 2026-12-21. The two GPT-Live-1 references in `ARCHITECTURE.md` now name GPT-Live-1.2. Layer responsibilities, server-only sideband control and all other clauses are unchanged. No live session is authorised by this amendment.
+
 *End of amendment record.*

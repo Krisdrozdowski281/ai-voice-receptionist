@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Any, AsyncIterator, Protocol
 
 from app.browser_sessions import BrowserSessionResponse
+from app.config import GPT_LIVE_MODEL
 from app.live_sideband import (
     GPTLiveSidebandEventBridge,
     LiveResponsesSidebandPort,
@@ -67,8 +68,8 @@ class OpenAILiveSessionProvider:
                  attach_timeout_seconds: float = 8.0) -> None:
         if create_timeout_seconds <= 0 or attach_timeout_seconds <= 0:
             raise ValueError("provider timeouts must be positive")
-        if session_config.get("model") != "gpt-live-1":
-            raise ValueError("server session config must select gpt-live-1")
+        if session_config.get("model") != GPT_LIVE_MODEL:
+            raise ValueError(f"server session config must select {GPT_LIVE_MODEL}")
         delegation = session_config.get("delegation")
         if not isinstance(delegation, dict) or delegation.get("type") != "responses":
             raise ValueError("server session config must use Responses delegation")

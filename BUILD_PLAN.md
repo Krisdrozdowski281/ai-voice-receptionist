@@ -12,6 +12,7 @@
 - Verify Ideal Postcodes, Twilio UK inbound, and the scheduling provider API shapes.
 - Run a short technical spike comparing Twilio Agent Connect and LiveKit.
 - **Decision:** select Twilio Agent Connect’s direct GPT-Live integration. Do not use the generic ConversationRelay voice path as the GPT-Live transport without proof that it preserves direct GPT-Live audio interaction.
+- **Superseded (2026-12-21):** the owner decided to drop Twilio. A replacement has not been selected; see `HANDOVER.md` Section 0.
 - Record the official evidence, comparison, unresolved risks, and pre-bridge acceptance gates in `STAGE_1_PROVIDER_RESEARCH.md`.
 - Do not invent API calls or begin the phone bridge before this stage is accepted.
 

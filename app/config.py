@@ -14,6 +14,16 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 # --------------------------------------------------------------------------
+# Voice model
+# --------------------------------------------------------------------------
+
+# Single source for the voice model used by the phone and browser paths.
+# Verified 2026-12-21: https://developers.openai.com/api/docs/models/gpt-live-1.2
+# Replaces gpt-live-1, which shuts down on 2027-06-01:
+# https://developers.openai.com/api/docs/deprecations
+GPT_LIVE_MODEL: str = "gpt-live-1.2"
+
+# --------------------------------------------------------------------------
 # Per-tool timeout budgets (clause 7 / 7.1 / 8.8)
 # --------------------------------------------------------------------------
 

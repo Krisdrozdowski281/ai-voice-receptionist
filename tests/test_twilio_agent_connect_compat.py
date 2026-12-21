@@ -25,7 +25,7 @@ class TwilioAgentConnectCompatibilityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(TWILIO_AUDIO_FORMAT_FOR_GPT_LIVE, {"type": "audio/pcmu", "rate": 8000})
 
         session_config = {
-            "model": "gpt-live-1",
+            "model": "gpt-live-1.2",
             "audio": {"format": TWILIO_AUDIO_FORMAT_FOR_GPT_LIVE},
         }
         config = GPTLiveProviderConfig(
@@ -47,7 +47,7 @@ class TwilioAgentConnectCompatibilityTests(unittest.IsolatedAsyncioTestCase):
             return {"accepted": value}
 
         session_config = {
-            "model": "gpt-live-1",
+            "model": "gpt-live-1.2",
             "audio": {"format": TWILIO_AUDIO_FORMAT_FOR_GPT_LIVE},
         }
         config = GPTLiveProviderConfig(

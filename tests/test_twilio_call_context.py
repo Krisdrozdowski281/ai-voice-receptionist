@@ -49,7 +49,7 @@ def make_provider(
         openai_api_key="sk-test-only-no-network",
         call_registry=registry,
         default_session_config={
-            "model": "gpt-live-1",
+            "model": "gpt-live-1.2",
             "audio": {"format": TWILIO_AUDIO_FORMAT_FOR_GPT_LIVE},
         },
     )

@@ -21,7 +21,7 @@ def make_provider(*, welcome_instruction: str | None = None) -> GPTLiveProvider:
         openai_api_key="sk-test-only-no-network",
         welcome_instruction=welcome_instruction,
         default_session_config={
-            "model": "gpt-live-1",
+            "model": "gpt-live-1.2",
             "audio": {"format": TWILIO_AUDIO_FORMAT_FOR_GPT_LIVE},
         },
     )

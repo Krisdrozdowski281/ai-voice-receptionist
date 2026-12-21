@@ -19,6 +19,7 @@ from tac.models.voice import TwiMLRequest
 from tac.server import TACFastAPIServer
 from tac.server.config import TACServerConfig
 
+from app.config import GPT_LIVE_MODEL
 from app.live_tool_schemas import tool_parameter_schema
 from app.twilio_call_context import (
     PerCallGPTLiveProviderConfig,
@@ -149,7 +150,7 @@ def create_tac_voice_application(
         for name in PILOT_BACKEND_TOOL_NAMES
     ]
     session_config = {
-        "model": "gpt-live-1",
+        "model": GPT_LIVE_MODEL,
         "audio": {"format": TWILIO_AUDIO_FORMAT_FOR_GPT_LIVE},
         "instructions": session_instructions,
         "delegation": {

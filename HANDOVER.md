@@ -2,7 +2,7 @@
 
 **Project:** AI phone receptionist for UK trades businesses, sold with a website  
 **Status:** Stage 4 (offline provider-runtime integration) is accepted as an offline checkpoint; Stage 4 stays open until live acceptance. Pricing and booking are disabled. The module-level app is closed to telephony by default.
-**Last updated:** 2026-11-14
+**Last updated:** 2026-12-21
 **Owner:** [your name]
 
 **Companion files:** `ARCHITECTURE.md` (binding contract, read before writing code), `CURRENT_TASK.md` (active task), `BUILD_PLAN.md` (stage order), `STAGE_4_ACCEPTANCE.md` (gate matrix and proposals), `HANDOVER_CHECKPOINTS.md` (dated acceptance history).
@@ -11,23 +11,62 @@
 
 ## 0. Read this first
 
-### Current state (2026-10-12)
+### Where the project stands (2026-12-21)
 
-- **Done offline (fake and disposable-database evidence only):** the 14 clause-7 tool contracts; fail-closed FastAPI endpoints; postcode, safety and address helpers; PostgreSQL lead and SMS-outbox adapters; Stage 3 voice/session adapters with signed inbound context and disclosure-first TwiML; OpenAI classification and Twilio owner-SMS adapters; protected lazy PostgreSQL/Redis factories; retention, purge, monitoring and manual lost-SMS recovery. Latest full run: 401 tests passed, 22 of them real SQL against an isolated disposable PostgreSQL container.
-- **Safety scripts:** the five existing scripts and the exact `lockout_vulnerability` wording are owner-approved. The lockout phrase works only behind the per-call script allow-list. No live transfer is configured. Safety wording and behaviour are unchanged and must not be altered without owner approval.
-- **Credentials are intentionally absent.** The owner will add the Twilio, OpenAI and storage credentials in a few days. Until then no provider call, real call or SMS happens, and absence is expected, not a fault.
-- **Not verified:** anything live, including actual drivers and Redis, provider behaviour, public ingress, audio quality, latency, interruption, real SMS delivery, and production database use. A passing fake is not evidence of any of these.
+The receptionist is built and tested offline. It has never taken a real call, and nothing has run against real OpenAI, Twilio, PostgreSQL or Redis services. The owner has decided to drop Twilio, so a replacement phone provider is the main open item.
 
-### Next gates (in order)
+### Done
 
-1. Owner adds credentials privately to the ignored `.env`, then runs the local preflight (below).
-1a. Owner also fills the business, owner-SMS and storage settings and runs `python -m app.pilot_host_config --env-file .env`.
-2. Approval to install the optional `storage` drivers, then approved disposable Redis and storage acceptance.
-3. Approved staging database and schema 001 then `app/stage4_sms_dispatch.sql` (version 002), applied only by an approved operator.
-4. Owner review of SMS wording, recipient and backend model; public ingress and signature checks.
-5. The supervised test calls in Section 12, then the Phase 4 pilot gate. Stage 5 is not started.
+| Area | State |
+|---|---|
+| Stage 1: provider research | Complete. Twilio Agent Connect (TAC) selected, LiveKit documented as the fallback |
+| Stage 2: backend | Complete offline. 14 tool contracts, postcode/safety/address logic, lead storage, owner-SMS queue |
+| Stage 3: voice loop | Complete offline. Signed inbound calls, automation disclosure first, transcripts, tool calls |
+| Stage 4: offline part | Classification, owner SMS, retention/purge, monitoring and lost-SMS recovery accepted 2026-10-12 (`b123d96`) |
+| Stage 4: pilot host | One command assembles the whole service (`d30e789`, 2026-11-14). Accepted by the owner 2026-12-21 as an offline checkpoint. Its phone and SMS parts are Twilio-specific |
+| Safety scripts | Five scripts plus the lockout wording are owner-approved. Do not alter without owner approval |
+| Voice model | Changed to `gpt-live-1.2` on 2026-12-21 (below). Offline tests only |
 
-See `STAGE_4_ACCEPTANCE.md` for the concrete proposals. No section here grants live approval.
+Pricing, automated booking and live call transfer are deliberately off for the first pilot.
+
+### Voice model change (2026-12-21)
+
+- The model name now lives in one place, `GPT_LIVE_MODEL` in `app/config.py`, used by both the phone and browser paths. Tests assert the phone path sends `gpt-live-1.2`.
+- The change was needed anyway: `gpt-live-1` is deprecated and shuts down on 2027-06-01 ([deprecations](https://developers.openai.com/api/docs/deprecations)).
+- Audio price is unchanged at $0.05 per active minute. The model page also lists $0.02 per standby minute and $0.07 per minute with video, which this project does not use ([model page](https://developers.openai.com/api/docs/models/gpt-live-1.2)).
+- Not verified: a real `gpt-live-1.2` session, over the phone or in a browser. OpenAI's SDK accepts the name for WebSocket sessions, but that is not proof the 8 kHz phone audio works through TAC.
+- `speech_eagerness` (`low`, `medium`, `high`) is a new optional setting for how quickly the model speaks during a pause. It is not set. Consider `low` if real callers get cut off.
+- `ARCHITECTURE.md` now names GPT-Live-1.2 (amendment A12, owner-approved).
+
+### To do, in order
+
+1. **Recreate `.venv`.** It is missing from this checkout as of 2026-12-21, so no command in this document runs until it is rebuilt (below).
+2. **Test the voice in a browser first.** The owner agreed to this direction on 2026-12-21. It needs only an OpenAI key and would prove `gpt-live-1.2` without a phone line. The session adapter (`app/openai_live_provider.py`) and audio client (`app/browser_audio.mjs`) exist; a page, sign-in and wiring do not. The build plan and spend limit still need owner approval before any paid session.
+3. **Choose the replacement phone provider (owner).** Twilio is dropped (owner decision, 2026-12-21). LiveKit is the documented fallback but still needs a phone-number/SIP supplier. OpenAI also documents direct SIP, Telnyx and Bandwidth routes; none has been evaluated here. Check UK numbers, onboarding requirements, price and SMS.
+4. **Replace the Twilio parts.** The phone path, call signatures and owner SMS need new adapters. The backend, safety logic, lead storage and voice model carry over. Keep the Twilio code until its replacement passes the same tests. Do not set up a Twilio account.
+5. **Add credentials privately** to the ignored `.env`, then run both preflight checks below. The OpenAI key is needed for step 2; the rest depend on step 3, and the Twilio settings will change with the new provider.
+6. **Install the storage drivers and test real PostgreSQL and Redis.** Needs approval; neither driver has been exercised.
+7. **Set up staging.** Choose a host, apply `app/stage2_schema.sql` then `app/stage4_sms_dispatch.sql`, configure public HTTPS, and confirm forged requests are rejected.
+8. **Owner choices before live calls:** backend and classification models, SMS wording and recipient, readable safety scripts, worker schedule, alerts, and SDK telemetry staying disabled.
+9. **Three supervised test calls** (Section 12), at most 60 seconds each, with a spend limit. Further noisy-line, correction and disconnect tests follow.
+10. **Accept Stage 4 and authorise the pilot (owner).** Stage 5 has not started.
+
+`STAGE_4_ACCEPTANCE.md` lists the evidence each gate needs. Nothing here grants live approval.
+
+### Rebuild the environment
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -e ".[dev]"
+$env:TAC_ANALYTICS_DISABLED = "true"
+.venv\Scripts\python.exe -m unittest discover -s tests
+```
+
+Needs Python 3.11 or newer. Expected result: 430 tests, OK, 22 skipped (the skipped ones need a disposable PostgreSQL container). Keep `twilio-agent-connect` at the pinned 2.5.0; newer releases exist but are untested here.
+
+### Uncommitted files
+
+Leave these alone unless the owner says otherwise; they predate this update: changes to `tools/stage-runner/common.ps1` and `complete-stage.ps1`, plus untracked `.cline/`, `.codex-remote-attachments/` and `grep_arch.py`.
 
 Three rules before you touch anything:
 
@@ -45,7 +84,7 @@ The root `.env.example` lists `OPENAI_API_KEY`, `TWILIO_ACCOUNT_SID`, and `TWILI
 
 The protected config can be passed explicitly to `TAC(config)` and then the existing `create_tac_voice_application` and `app.main.create_application` factories. Fake-only tests verify that this path preserves signature rejection, disclosure-first TwiML, and the seven pilot tools. The public voice domain, backend model, explicit backend/transcript adapters and approved per-call script allow-list still belong to the authorized composition caller.
 
-Loading/building configuration does not mount TAC routes, start a server, or authorize a session/call. The module-level `app.main.app` remains closed to telephony. Public ingress signature handling, live provider behavior and real-line tests remain Stage 4 gates. Credentials are intentionally not yet supplied; the owner will add them in a few days (stated 2026-10-12). Offline work continues meanwhile, and missing credentials are not a defect or blocker to report.
+Loading/building configuration does not mount TAC routes, start a server, or authorize a session/call. The module-level `app.main.app` remains closed to telephony. Public ingress signature handling, live provider behavior and real-line tests remain Stage 4 gates. Credentials are intentionally not supplied until the replacement phone provider is chosen.
 
 ### Local configuration preflight
 
@@ -93,9 +132,9 @@ Dated acceptance records for the runtime, notification, provider-adapter, recove
 
 **What:** A full-duplex AI voice agent that answers unanswered or after-hours calls for trades businesses (initially plumbers or locksmiths). The first live pilot discloses that it is automated, captures the caller's raw problem description and callback details, applies backend safety triage, and creates a lead for owner notification. It does not provide pricing or create automated bookings until the lead-capture pilot passes its acceptance criteria and the owner approves the next phase.
 
-**Why it may work commercially:** Current planning estimates put GPT-Live-1 voice at roughly $0.05 per minute, but all costs remain estimates until measured in the pilot. The product is intended to sell for £149 to £249 per month. The margin case must be revalidated using actual voice duration, delegated model/tool charges, telephony, number rental, SMS, address lookups, hosting, payment fees, currency conversion, and support time, including a representative month and a high-usage scenario.
+**Why it may work commercially:** Current planning estimates put GPT-Live-1.2 voice at roughly $0.05 per minute, but all costs remain estimates until measured in the pilot. The product is intended to sell for £149 to £249 per month. The margin case must be revalidated using actual voice duration, delegated model/tool charges, telephony, number rental, SMS, address lookups, hosting, payment fees, currency conversion, and support time, including a representative month and a high-usage scenario.
 
-**Why now:** GPT-Live-1 handles interruptions, background noise, and simultaneous listen and speak without a chained STT-LLM-TTS pipeline. That removes the main reason voice agents felt robotic. The remaining hard problems are transport reliability and scheduling correctness, both solvable engineering, not research.
+**Why now:** GPT-Live-1.2 handles interruptions, background noise, and simultaneous listen and speak without a chained STT-LLM-TTS pipeline. That removes the main reason voice agents felt robotic. The remaining hard problems are transport reliability and scheduling correctness, both solvable engineering, not research.
 
 **What it is not:** Not a companion app. Not a general-purpose assistant. Not a chatbot with a phone number. The first pilot is not a pricing or automated-booking system.
 
@@ -105,8 +144,8 @@ Dated acceptance records for the runtime, notification, provider-adapter, recove
 
 | Item | Claimed | Action |
 |---|---|---|
-| GPT-Live-1 pricing | $0.05/min, billed per second | Confirmed for planning on 2026-09-26; recheck before implementation and record source: https://developers.openai.com/api/docs/models/gpt-live-1 |
-| GPT-Live-1 endpoint | `POST /v1/live/sessions`, WebRTC transport | VERIFY against API reference |
+| GPT-Live-1.2 pricing | $0.05/min active audio, $0.02/min standby | Confirmed on 2026-12-21: https://developers.openai.com/api/docs/models/gpt-live-1.2. Backend model and tool usage billed separately |
+| GPT-Live-1.2 endpoint | `POST /v1/live/sessions`, WebRTC transport | VERIFY against API reference |
 | Sideband attach | `/v1/live/sessions/{id}/attach` | VERIFY |
 | Backend model names | Terra / Sol / Luna | VERIFY — may not exist under these names |
 | Backend model pricing | Various per-1M rates | VERIFY — do not budget on these |
@@ -132,7 +171,7 @@ Dated acceptance records for the runtime, notification, provider-adapter, recove
 
 | Cost line | Estimate |
 |---|---|
-| GPT-Live-1 voice (150 min) | ~$7.50 planning estimate |
+| GPT-Live-1.2 voice (150 min) | ~$7.50 planning estimate |
 | Backend model (classification only) | <£1 |
 | Address lookups (~2p x 3 per call x 50 calls) | ~£3 |
 | Telephony (Twilio number + inbound) | ~£2 to £5 |
@@ -157,7 +196,7 @@ Use OpenAI for everything. Single provider means no provider-boundary schema tra
 
 Tier within the lineup:
 
-- GPT-Live-1 for the voice layer.
+- GPT-Live-1.2 for the voice layer.
 - A mid-tier model for `capture_problem` classification and ambiguous safety assessment only.
 - **No LLM at all** for postcode validation, address lookup, pricing reads, slot queries, and database writes. Roughly 80% of the backend should be plain Python.
 
@@ -190,7 +229,7 @@ Twilio (UK number)
   | GPT-Live-supported telephony integration (transport selected by spike)
   v
 +---------------------------------------------+
-| VOICE LAYER - GPT-Live-1                    |
+| VOICE LAYER - GPT-Live-1.2                  |
 | Full-duplex conversation. Intent capture.   |
 | Speaks. Listens. Interrupts.                |
 +---------------------------------------------+
@@ -237,9 +276,9 @@ Twilio (UK number)
 
 | Layer | Choice | Notes |
 |---|---|---|
-| Voice | GPT-Live-1 | Verify endpoint shape |
+| Voice | GPT-Live-1.2 | Verify endpoint shape |
 | Backend delegation model | OpenAI, mid-tier | Classification and ambiguous safety only |
-| Telephony | Twilio UK number | ~$0.0085/min inbound — VERIFY |
+| Telephony | To be chosen | Twilio dropped by owner decision, 2026-12-21; existing adapters are Twilio-specific |
 | Transport | GPT-Live-supported telephony integration | Evaluate Twilio Agent Connect and LiveKit; select and document one before bridge implementation |
 | Primary DB | PostgreSQL (Neon or Supabase) | UK/EU region |
 | Transcripts | PostgreSQL JSONB, then MongoDB at scale | — |
@@ -333,7 +372,7 @@ Keep ephemeral conversation state and active holds in Redis as defined by clause
 ### Phase 1 — Core voice loop (Weeks 2 to 3)
 
 - Minimal HTML page with `RTCPeerConnection` plus FastAPI SDP exchange
-- Sideband WebSocket to GPT-Live-1 for server-side tool execution
+- Sideband WebSocket to GPT-Live-1.2 for server-side tool execution
 - Problem capture, deterministic safety triage, callback-detail lead capture, postcode syntax/normalisation, and address-candidate confirmation
 - **Human:** test the WebRTC connection manually. Call it yourself with your phone. Deliberately use similar-sounding letters (B/V, M/N, 0/O).
 - **Gate:** connection stability, call completion, interruption handling, postcode/address confirmation accuracy, safety outcomes, and lead persistence pass recorded tests.
@@ -437,6 +476,8 @@ Do not trust agent-generated code for these without running it yourself:
 | 2026-09-29 | A9 | Required-nullable unresolved lead postcode/address fields | Persist emergency or callback leads without fabricated property data |
 | 2026-09-29 | A10 | Separate vulnerable-no-heating priority from safety escalation | Persist urgent lead priority while preserving actual emergency and unknown-assessment gates |
 | 2026-09-30 | A11 | Permit direct browser-to-OpenAI WebRTC media after backend SDP exchange; retain server-only credentials and tool control | Align the Stage 3 browser test with the documented GPT-Live media path without moving business authority client-side |
+| 2026-12-21 | Voice model changed from `gpt-live-1` to `gpt-live-1.2`; Section 0 rewritten as done / to do | Owner request; `gpt-live-1` shuts down on 2027-06-01 |
+| 2026-12-21 | Twilio dropped; pilot host `d30e789` accepted; A12 applied | Owner decisions |
 
 **Rule:** amend `ARCHITECTURE.md` before amending the code. When a real call reveals a gap, the fix is a new clause plus a new tool, not a prompt tweak.
 

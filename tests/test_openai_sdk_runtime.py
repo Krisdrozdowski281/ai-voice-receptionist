@@ -56,7 +56,7 @@ class OpenAISDKRuntimeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_async_live_create_uses_webrtc_endpoint_and_typed_response(self) -> None:
         result = await self.client.live.create(
-            session={"model": "gpt-live-1", "delegation": {"type": "responses"}},
+            session={"model": "gpt-live-1.2", "delegation": {"type": "responses"}},
             transport={"type": "webrtc", "sdp": "v=0\r\noffer"},
         )
 
@@ -66,7 +66,7 @@ class OpenAISDKRuntimeTests(unittest.IsolatedAsyncioTestCase):
         request = self.http_requests[0]
         self.assertEqual((request.method, request.url.path), ("POST", "/v1/live/sessions"))
         self.assertEqual(json.loads(request.content), {
-            "session": {"model": "gpt-live-1", "delegation": {"type": "responses"}},
+            "session": {"model": "gpt-live-1.2", "delegation": {"type": "responses"}},
             "transport": {"type": "webrtc", "sdp": "v=0\r\noffer"},
         })
 

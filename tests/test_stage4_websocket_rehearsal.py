@@ -190,6 +190,7 @@ class Stage4WebSocketRehearsalTests(unittest.TestCase):
         self.wait(client, lambda: bool(self.models) and bool(self.transcripts)
                   and self.voice.registry.has_active_call(call_sid))
         self.assertEqual(self.models[0].sent[0]["type"], "session.start")
+        self.assertEqual(self.models[0].sent[0]["session"]["model"], "gpt-live-1.2")
         self.assertEqual(self.models[0].sent[0]["session"]["audio"]["format"],
                          {"type": "audio/pcmu", "rate": 8000})
         self.assertEqual(self.transcripts[0].sent[0]["type"], "session.update")

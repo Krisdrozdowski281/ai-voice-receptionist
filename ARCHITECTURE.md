@@ -1,6 +1,6 @@
 # UK Trades AI Receptionist — Architectural Contract
 
-**Version:** 1.4
+**Version:** 1.5
 **Status:** Binding for all code generation and review  
 **Owner:** [your name]  
 **Applies to:** All AI coding agents, all human contributors
@@ -24,7 +24,7 @@ The voice layer is a skilled receptionist with no authority to commit the busine
 | Concern | Voice layer | Backend | Rule |
 |---|---|---|---|
 | Conversational flow | Owns | — | Voice decides pacing, phrasing, repair |
-| Interruption handling | Owns | — | Native to GPT-Live-1 |
+| Interruption handling | Owns | — | Native to GPT-Live-1.2 |
 | Extracting caller intent | Proposes | Confirms | Voice extracts; backend validates |
 | Postcode validity | Never | Owns | Backend syntax/normalisation gate; address lookup is separate |
 | Address resolution | Never | Owns | Voice reads back what backend returns |
@@ -276,7 +276,7 @@ The first live pilot handles unanswered or after-hours calls only. It discloses 
 
 - The OpenAI API key, Twilio credentials, Ideal Postcodes key, and database URLs exist **only** in backend environment variables.
 - The browser client holds **no** secrets. For the approved GPT-Live WebRTC browser test, it sends its SDP offer to the backend, which creates the session using the private API key. After negotiation, microphone and assistant audio travel directly between the browser and OpenAI over WebRTC. This media exception does not grant the browser authority over tools or business actions.
-- The sideband WebSocket connection to GPT-Live-1 is established **server-side only**.
+- The sideband WebSocket connection to GPT-Live-1.2 is established **server-side only**.
 - No tool call originates from client-side JavaScript.
 - Browser session creation is disabled until an authenticated, authorised, rate-limited backend endpoint and server-side tool-control path are verified. A local mock connection is not evidence of live readiness.
 
@@ -323,6 +323,7 @@ Prompt caching is also provider-specific. If the orchestrator has a long static 
 | 2026-09-26 | A8 | Phase gates require recorded acceptance results and block expansion on critical failures | Calendar elapsed time is not evidence of readiness |
 | 2026-09-29 | A9 / 7.1, 8.5 | Allow required-nullable unresolved postcode/address fields on leads | Capture emergencies and manual callbacks without inventing address data |
 | 2026-09-29 | A10 / 8.5 | Separate no-heating priority from the safety escalation flag; persist urgent lead priority | Resolve the priority-row/safety-stop contradiction while preserving fail-safe escalation |
+| 2026-12-21 | A12 | Voice model named as GPT-Live-1.2 instead of GPT-Live-1; no responsibility or boundary changes | Owner approved; `gpt-live-1` shuts down on 2027-06-01 |
 
 ---
 

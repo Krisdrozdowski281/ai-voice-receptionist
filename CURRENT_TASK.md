@@ -1,5 +1,19 @@
 # Current Task
 
+## Voice model change and handover refresh (Claude, 2026-12-21)
+
+**Scope (owner request):** Move the voice model from `gpt-live-1` to `gpt-live-1.2` and rewrite `HANDOVER.md` Section 0 as done / to do. No provider request, credential access, install in this checkout, or phase advancement.
+
+**Changed:** `app/config.py` (new `GPT_LIVE_MODEL`), `app/openai_live_provider.py`, `app/twilio_app.py`, seven test files, `HANDOVER.md`, this record.
+
+**Checks:** `python -m unittest discover -s tests` with TAC 2.5.0, OpenAI SDK 3.74.1 and Python 3.13, run on a copy outside this checkout because `.venv` is missing here: 430 tests, OK, 22 skipped (same as before the change). `compileall` and the 6 browser-audio tests passed. Fake-only; no real `gpt-live-1.2` session was opened.
+
+**Owner decisions (2026-12-21):** drop Twilio; test the voice in a browser first; accept offline checkpoint `d30e789`; amend `ARCHITECTURE.md` to GPT-Live-1.2 (A12); commit and push this work to `main`. No paid session, provider setup or pilot is authorized.
+
+**Open:** `.venv` rebuild; browser-test plan and spend limit; replacement phone provider.
+
+---
+
 ## Continuation review (Codex, 2026-11-20)
 
 **Record-only scope:** Review the existing Stage 4 host-assembly checkpoint and rerun its documented fake-only checks. Preserve the pending owner acceptance and setup/live gates. Update this task record only; check the actual documentation diff and `git diff --check`, then commit/push that file to the verified existing branch/upstream. No new implementation scope is selected.
