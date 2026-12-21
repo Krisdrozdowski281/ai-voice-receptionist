@@ -141,6 +141,31 @@ class LiveSidebandBridgeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.connection.results, [])
         self.assertEqual(self.connection.continues, [])
 
+    async def test_standard_response_events_without_response_ids_are_correlated(self) -> None:
+        """Real item events have no response_id; completion nests it under response."""
+        for envelope in ({"delegation_id": "deleg-1"}, {}):
+            with self.subTest(envelope=envelope):
+                self.setUp()
+                await self.bridge.activate("session-real")
+                await self.bridge.receive({
+                    "type": "response.event", "event_id": "evt-created", **envelope,
+                    "event": {"type": "response.created", "response": {"id": "resp-9"}},
+                })
+                await self.bridge.receive({
+                    "type": "response.event", "event_id": "evt-item", **envelope,
+                    "event": {"type": "response.output_item.done", "output_index": 0, "item": {
+                        "type": "function_call", "call_id": "call-1", "name": "validate_postcode",
+                        "arguments": '{"postcode_raw":"SW1A 1AA"}',
+                    }},
+                })
+                self.assertEqual(self.tools.calls, [])
+                await self.bridge.receive({
+                    "type": "response.event", "event_id": "evt-done", **envelope,
+                    "event": {"type": "response.completed", "response": {"id": "resp-9"}},
+                })
+                self.assertEqual(self.tools.calls, [("validate_postcode", {"postcode_raw": "SW1A 1AA"})])
+                self.assertIs(self.session.state, SessionState.ACTIVE)
+
     async def test_malformed_completed_call_fails_session_closed(self):
         await self.bridge.receive(self.output_item(arguments="[]"))
         await self.bridge.receive({

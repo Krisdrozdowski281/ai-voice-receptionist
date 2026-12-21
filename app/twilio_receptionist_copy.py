@@ -7,7 +7,7 @@ from types import MappingProxyType
 from typing import Mapping
 import unicodedata
 
-from app.twilio_backend_tools import PILOT_BACKEND_TOOL_NAMES
+from app.pilot_tools import PILOT_BACKEND_TOOL_NAMES
 
 
 @dataclass(frozen=True)

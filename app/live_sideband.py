@@ -13,6 +13,9 @@ from uuid import uuid4
 from app.voice_session import EventKind, SessionState, VoiceEvent, VoiceSession
 
 
+_UNCORRELATED = "uncorrelated"
+
+
 class ResponsesSidebandConnection(Protocol):
     """Structural subset of the official asynchronous SDK sideband connection."""
 
@@ -69,6 +72,7 @@ class GPTLiveSidebandEventBridge:
         self.port = port
         self._calls: dict[str, dict[str, VoiceEvent]] = defaultdict(dict)
         self._bad_responses: set[str] = set()
+        self._streams: dict[str, str] = {}
 
     async def activate(self, session_id: str) -> None:
         if not session_id.strip():
@@ -110,23 +114,37 @@ class GPTLiveSidebandEventBridge:
             await self._fail("malformed-response-event")
             return
         kind = nested.get("type")
-        response_id = nested.get("response_id")
+        stream_id = self._stream_id(envelope, nested)
         if kind == "response.output_item.done":
-            if not isinstance(response_id, str) or not response_id.strip():
-                await self._fail("function-item-missing-response-id")
-                return
-            self._collect_call(event_id, response_id, nested.get("item"))
+            self._collect_call(event_id, stream_id, nested.get("item"))
         elif kind == "response.completed":
-            if isinstance(response_id, str):
-                await self._complete_response(event_id, response_id)
-            else:
-                await self._fail("completed-response-missing-id")
-        elif kind in {"response.cancelled", "response.failed"}:
-            if isinstance(response_id, str):
-                self._calls.pop(response_id, None)
-                self._bad_responses.discard(response_id)
+            await self._complete_response(event_id, stream_id)
+        elif kind in {"response.cancelled", "response.failed", "response.incomplete"}:
+            self._calls.pop(stream_id, None)
+            self._bad_responses.discard(stream_id)
             if kind == "response.cancelled":
                 await self.session.handle(VoiceEvent(EventKind.INTERRUPTED, event_id))
+
+    def _stream_id(self, envelope: dict[str, Any], nested: dict[str, Any]) -> str:
+        """Correlate a backend response's items with its own completion.
+
+        Standard Responses item events carry no response ID; the envelope's
+        delegation ID links them. That ID can be omitted, so remember every ID
+        seen together. Responses within one delegation run one after another.
+        """
+        response = nested.get("response")
+        ids = [value for value in (
+            envelope.get("delegation_id"), nested.get("response_id"),
+            response.get("id") if isinstance(response, dict) else None,
+        ) if isinstance(value, str) and value.strip()]
+        known = next((self._streams[value] for value in ids if value in self._streams), None)
+        stream = known or (ids[0] if ids else _UNCORRELATED)
+        for value in ids:
+            self._streams.setdefault(value, stream)
+        waiting = self._calls.keys() | self._bad_responses
+        if stream not in waiting and waiting == {_UNCORRELATED}:
+            return _UNCORRELATED
+        return stream
 
     def _collect_call(self, event_id: str, response_id: Any, item: Any) -> None:
         if not isinstance(item, dict):

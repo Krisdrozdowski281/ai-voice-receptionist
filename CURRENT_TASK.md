@@ -1,5 +1,17 @@
 # Current Task
 
+## Browser voice test (Claude, 2026-12-21)
+
+**Scope (owner-approved plan):** A loopback page to talk to the receptionist through the microphone, reusing the existing voice, triage and lead code with in-memory storage. Limits: 3 minutes per call, $2 total. The owner adds the key and makes the calls. No phone provider, database, text message, deployment or pilot authority.
+
+**Changed:** new `app/browser_test.py`, `app/browser_test_page.{html,css,mjs}`, `app/pilot_tools.py` (tool dispatch moved out of the Twilio module), `start-browser-test.cmd`, `tests/test_browser_test.py`; fixes in `app/live_sideband.py`, `app/openai_live_provider.py`, `app/openai_problem_assessor.py`, `app/voice_credentials.py`, `app/twilio_backend_tools.py`, `app/twilio_receptionist_copy.py`; three existing test files, `.gitignore`, `HANDOVER.md`. Defects fixed are listed in `HANDOVER.md` Section 0.
+
+**Checks:** full suite 448 tests, OK, 22 skipped (PostgreSQL); `compileall`, `git diff --check` and the 6 browser-audio tests passed. The page was also driven in Chrome against a fake OpenAI side: start, tool results, end call, rejected key, desktop and phone widths. No provider request was made.
+
+**Open:** owner's three real calls; `start-browser-test.cmd` not yet run on Windows; phone provider choice.
+
+---
+
 ## Voice model change and handover refresh (Claude, 2026-12-21)
 
 **Scope (owner request):** Move the voice model from `gpt-live-1` to `gpt-live-1.2` and rewrite `HANDOVER.md` Section 0 as done / to do. No provider request, credential access, install in this checkout, or phase advancement.

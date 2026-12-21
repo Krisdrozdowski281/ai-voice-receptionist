@@ -42,6 +42,8 @@ class OpenAIAsyncClient(Protocol):
 
 
 VoiceSessionFactory = Callable[[str, LiveResponsesSidebandPort], VoiceSession]
+EventObserver = Callable[[str, dict[str, Any]], None]
+_END = object()
 
 
 @dataclass
@@ -65,7 +67,8 @@ class OpenAILiveSessionProvider:
     def __init__(self, client: OpenAIAsyncClient, session_config: dict[str, Any],
                  voice_session_factory: VoiceSessionFactory, *,
                  create_timeout_seconds: float = 20.0,
-                 attach_timeout_seconds: float = 8.0) -> None:
+                 attach_timeout_seconds: float = 8.0,
+                 event_observer: EventObserver | None = None) -> None:
         if create_timeout_seconds <= 0 or attach_timeout_seconds <= 0:
             raise ValueError("provider timeouts must be positive")
         if session_config.get("model") != GPT_LIVE_MODEL:
@@ -79,6 +82,8 @@ class OpenAILiveSessionProvider:
         self.voice_session_factory = voice_session_factory
         self.create_timeout_seconds = create_timeout_seconds
         self.attach_timeout_seconds = attach_timeout_seconds
+        # Sees every event as it arrives, even while a tool call is running.
+        self.event_observer = event_observer
         self._sessions: dict[str, _ActiveSession] = {}
         self._lock = asyncio.Lock()
 
@@ -136,6 +141,9 @@ class OpenAILiveSessionProvider:
             transport={"sdp": answer},
         )
 
+    def is_active(self, session_id: str | None) -> bool:
+        return session_id in self._sessions
+
     async def close(self, session_id: str) -> bool:
         """Ask the active server sideband to close one session."""
         async with self._lock:
@@ -153,9 +161,12 @@ class OpenAILiveSessionProvider:
         finalized = False
         failure: BaseException | None = None
         close_requested = False
+        events: asyncio.Queue[Any] = asyncio.Queue()
+        reader = asyncio.create_task(self._read(session_id, connection, events))
         try:
-            async for sdk_event in connection:
-                message = _event_mapping(sdk_event)
+            while (message := await events.get()) is not _END:
+                if isinstance(message, Exception):
+                    raise message
                 await bridge.receive(message)
                 if message.get("type") == "session.closed":
                     finalized = True
@@ -173,6 +184,8 @@ class OpenAILiveSessionProvider:
         except Exception as exc:
             failure = exc
         finally:
+            reader.cancel()
+            await asyncio.gather(reader, return_exceptions=True)
             if not finalized and failure is not None:
                 await bridge.transport_failed("sideband-transport-failed")
             if not finalized and failure is None:
@@ -186,6 +199,22 @@ class OpenAILiveSessionProvider:
                 record = self._sessions.get(session_id)
                 if record is not None and record.pump is asyncio.current_task():
                     self._sessions.pop(session_id, None)
+
+    async def _read(self, session_id: str, connection: AsyncSidebandStream,
+                    events: asyncio.Queue[Any]) -> None:
+        """Read separately so a slow tool call cannot delay caller transcripts."""
+        try:
+            async for sdk_event in connection:
+                message = _event_mapping(sdk_event)
+                if self.event_observer is not None:
+                    try:
+                        self.event_observer(session_id, message)
+                    except Exception:
+                        pass  # Observation must never affect the call.
+                events.put_nowait(message)
+            events.put_nowait(_END)
+        except Exception as exc:
+            events.put_nowait(exc)
 
 
 def _field(value: Any, name: str) -> Any:

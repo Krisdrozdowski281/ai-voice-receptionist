@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="test-token" content="__TEST_TOKEN__">
+<title>Receptionist voice test</title>
+<link rel="stylesheet" href="/browser_test_page.css">
+<script type="module" src="/browser_test_page.mjs"></script>
+</head>
+<body>
+<header>
+  <h1>Receptionist voice test</h1>
+  <p id="spend"></p>
+</header>
+<main>
+  <section class="setup" aria-label="Call">
+    <fieldset id="scenarios">
+      <legend>Choose a test call</legend>
+      <label><input type="radio" name="scenario" value="routine" checked>
+        <span><b>Dripping tap</b><q>My kitchen tap's dripping, been going a couple of days.</q></span></label>
+      <label><input type="radio" name="scenario" value="gas">
+        <span><b>Gas smell</b><q>I can smell gas near the boiler.</q></span></label>
+      <label><input type="radio" name="scenario" value="water">
+        <span><b>Water through a light</b><q>The radiator's not heating up properly.</q> Wait for a reply, then:
+          <q>Actually, there's water coming through the ceiling light now.</q></span></label>
+    </fieldset>
+    <p class="hint">Say the line, then answer as a caller would. If asked, use the name Sam and the postcode PE1 1AA. Headphones stop the receptionist hearing itself.</p>
+    <div class="controls">
+      <button id="start" type="button">Start call</button>
+      <button id="stop" type="button" hidden>End call</button>
+      <output id="time"></output>
+    </div>
+    <p id="status" role="status"></p>
+    <p id="problem" role="alert" hidden></p>
+  </section>
+  <section aria-labelledby="talk">
+    <h2 id="talk">Conversation</h2>
+    <ol id="transcript"></ol>
+  </section>
+  <section aria-labelledby="result">
+    <h2 id="result">Result</h2>
+    <ul id="checks"></ul>
+    <h3>What the backend did</h3>
+    <ol id="tools"></ol>
+    <h3>Saved lead</h3>
+    <dl id="lead"></dl>
+    <button id="copy" type="button" hidden>Copy result</button>
+  </section>
+</main>
+<audio id="audio" autoplay></audio>
+</body>
+</html>

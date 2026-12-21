@@ -25,6 +25,7 @@ The receptionist is built and tested offline. It has never taken a real call, an
 | Stage 4: offline part | Classification, owner SMS, retention/purge, monitoring and lost-SMS recovery accepted 2026-10-12 (`b123d96`) |
 | Stage 4: pilot host | One command assembles the whole service (`d30e789`, 2026-11-14). Accepted by the owner 2026-12-21 as an offline checkpoint. Its phone and SMS parts are Twilio-specific |
 | Safety scripts | Five scripts plus the lockout wording are owner-approved. Do not alter without owner approval |
+| Browser voice test | Built 2026-12-21 (below). Offline tests only; no real call made yet |
 | Voice model | Changed to `gpt-live-1.2` on 2026-12-21 (below). Offline tests only |
 
 Pricing, automated booking and live call transfer are deliberately off for the first pilot.
@@ -38,13 +39,31 @@ Pricing, automated booking and live call transfer are deliberately off for the f
 - `speech_eagerness` (`low`, `medium`, `high`) is a new optional setting for how quickly the model speaks during a pause. It is not set. Consider `low` if real callers get cut off.
 - `ARCHITECTURE.md` now names GPT-Live-1.2 (amendment A12, owner-approved).
 
+### Browser voice test (2026-12-21)
+
+`start-browser-test.cmd` (or `.venv\Scripts\python.exe -m app.browser_test --env-file .env`) opens a page at `http://127.0.0.1:8010/` for the three Section 12 calls. It uses the real voice session, triage and lead code, with leads held in memory only. No database, phone line or text message is involved.
+
+- **Owner-approved limits:** 3 minutes per call and $2 in total. The server enforces both. Options can lower them, not raise them. The $2 is an estimate kept in `.browser-test-spend.json` (git-ignored): $0.05 a minute for voice plus $0.03 a call for text. Also set a limit in the OpenAI account.
+- **Text model:** `gpt-6-luna` for delegation and classification, chosen for this test. The pilot models are still undecided.
+- **Caller words** come from OpenAI's live transcript, which marks no end of turn. The phone path waits for a completed turn. Treat browser results as test evidence, not proof of phone triage.
+- **Safety scripts:** all six owner-approved wordings are allow-listed for this test only.
+- **Not verified:** a real call, a real microphone, or `start-browser-test.cmd` on Windows.
+
+Problems found and fixed while building it:
+
+- `app/live_sideband.py` needed a response ID that real tool events don't carry, so the first real browser tool call would have failed. The phone path did not have this fault.
+- Both paths let the model guess the lead's safety status and category. A wrong guess lost the lead. The backend's own values are now used.
+- A slow tool call held back caller transcripts on the browser path. They are now read separately.
+- The classifier can now set reasoning effort. Without that, a reasoning model can use up the 300-token reply limit and mark every call unknown. The pilot host does not set it yet.
+- The phone path sends its text model no workflow instructions. The browser test's `BACKEND_INSTRUCTIONS` and `DELEGATION_POLICY` are a starting point once proven.
+
 ### To do, in order
 
-1. **Recreate `.venv`.** It is missing from this checkout as of 2026-12-21, so no command in this document runs until it is rebuilt (below).
-2. **Test the voice in a browser first.** The owner agreed to this direction on 2026-12-21. It needs only an OpenAI key and would prove `gpt-live-1.2` without a phone line. The session adapter (`app/openai_live_provider.py`) and audio client (`app/browser_audio.mjs`) exist; a page, sign-in and wiring do not. The build plan and spend limit still need owner approval before any paid session.
+1. **Add the OpenAI key and run the browser test (owner).** Double-click `start-browser-test.cmd`. It also rebuilds the missing `.venv`. Record each result in `CURRENT_TASK.md`.
+2. **Fix whatever the three real calls show.** They are the first real use of `gpt-live-1.2`, the tool loop and triage in this project.
 3. **Choose the replacement phone provider (owner).** Twilio is dropped (owner decision, 2026-12-21). LiveKit is the documented fallback but still needs a phone-number/SIP supplier. OpenAI also documents direct SIP, Telnyx and Bandwidth routes; none has been evaluated here. Check UK numbers, onboarding requirements, price and SMS.
 4. **Replace the Twilio parts.** The phone path, call signatures and owner SMS need new adapters. The backend, safety logic, lead storage and voice model carry over. Keep the Twilio code until its replacement passes the same tests. Do not set up a Twilio account.
-5. **Add credentials privately** to the ignored `.env`, then run both preflight checks below. The OpenAI key is needed for step 2; the rest depend on step 3, and the Twilio settings will change with the new provider.
+5. **Add credentials privately** to the ignored `.env`, then run both preflight checks below. The OpenAI key is needed for step 1; the rest depend on step 3, and the Twilio settings will change with the new provider.
 6. **Install the storage drivers and test real PostgreSQL and Redis.** Needs approval; neither driver has been exercised.
 7. **Set up staging.** Choose a host, apply `app/stage2_schema.sql` then `app/stage4_sms_dispatch.sql`, configure public HTTPS, and confirm forged requests are rejected.
 8. **Owner choices before live calls:** backend and classification models, SMS wording and recipient, readable safety scripts, worker schedule, alerts, and SDK telemetry staying disabled.
@@ -62,7 +81,7 @@ $env:TAC_ANALYTICS_DISABLED = "true"
 .venv\Scripts\python.exe -m unittest discover -s tests
 ```
 
-Needs Python 3.11 or newer. Expected result: 430 tests, OK, 22 skipped (the skipped ones need a disposable PostgreSQL container). Keep `twilio-agent-connect` at the pinned 2.5.0; newer releases exist but are untested here.
+Needs Python 3.11 or newer. Expected result: 448 tests, OK, 22 skipped (the skipped ones need a disposable PostgreSQL container). Keep `twilio-agent-connect` at the pinned 2.5.0; newer releases exist but are untested here.
 
 ### Uncommitted files
 

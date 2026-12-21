@@ -15,6 +15,7 @@ from tac.channels.voice.media_streams.gpt_live import (
 )
 
 from app.live_tool_schemas import tool_parameter_schema
+from app.schemas import ProblemCategory, ProblemSubcategory, SafetyStatus
 from app.twilio_backend_tools import (
     PILOT_BACKEND_TOOL_NAMES,
     TrustedCallContext,
@@ -26,6 +27,9 @@ class BackendProbe:
     def __init__(self) -> None:
         self.session_id = "server-session"
         self.utterances = ("Caller said exactly this", "Second caller statement")
+        self.safety_status = SafetyStatus.EMERGENCY
+        self.problem_category = ProblemCategory.PLUMBING
+        self.problem_subcategory = ProblemSubcategory.LEAK
         self.calls: list[tuple[str, dict[str, Any]]] = []
 
     async def invoke(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -80,6 +84,9 @@ class TwilioBackendAdapterTests(unittest.IsolatedAsyncioTestCase):
             "session_id": "forged-session",
             "raw_problem_text": "model summary",
             "caller_phone": "+44000000000",
+            "safety_status": "safe",
+            "problem_category": "locksmith",
+            "problem_subcategory": "lockout",
         }
         await find_tool(tools, "create_lead")(
             payload=supplied_payload,
@@ -92,6 +99,10 @@ class TwilioBackendAdapterTests(unittest.IsolatedAsyncioTestCase):
             "Caller said exactly this\nSecond caller statement",
         )
         self.assertEqual(forwarded["payload"]["caller_phone"], "+447700900123")
+        # The model sees only a yes/no flag, so backend triage is authoritative.
+        self.assertEqual(forwarded["payload"]["safety_status"], "emergency")
+        self.assertEqual(forwarded["payload"]["problem_category"], "plumbing")
+        self.assertEqual(forwarded["payload"]["problem_subcategory"], "leak")
         self.assertEqual(supplied_payload["raw_problem_text"], "model summary")
 
     async def test_safety_reassessment_and_script_use_backend_evidence(self) -> None:

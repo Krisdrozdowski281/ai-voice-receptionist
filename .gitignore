@@ -10,3 +10,5 @@ build/
 .env
 .env.*
 !.env.example
+.browser-test-spend.json
+.browser-test-spend.tmp

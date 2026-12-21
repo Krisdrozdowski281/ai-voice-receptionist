@@ -25,6 +25,7 @@ from app.twilio_call_context import (
     PerCallGPTLiveProviderConfig,
     TwilioCallRegistry,
 )
+from app.schemas import ProblemCategory, ProblemSubcategory, SafetyStatus
 from app.twilio_backend_tools import TrustedCallContext
 from app.twilio_transcript import transcription_session_update
 
@@ -33,6 +34,9 @@ class BackendProbe:
     def __init__(self, session_id: str) -> None:
         self.session_id = session_id
         self.utterances = (f"verbatim for {session_id}",)
+        self.safety_status = SafetyStatus.SAFE
+        self.problem_category = ProblemCategory.PLUMBING
+        self.problem_subcategory = ProblemSubcategory.TAP
         self.problem_id = f"problem-{session_id}"
         self.safety_script_id = f"script-{session_id}"
         self.calls: list[tuple[str, dict[str, Any]]] = []

@@ -47,6 +47,20 @@ def load_voice_credentials(
     a blank override fails instead of falling back to an old file credential.
     This loader neither mounts voice routes nor authorizes a provider session.
     """
+    return VoiceCredentials(**_load_values(_ENV_FIELDS, environment, env_file))
+
+
+def load_openai_api_key(
+    environment: Mapping[str, str], *, env_file: str | Path | None = None,
+) -> SecretStr:
+    """Load only the OpenAI key, under the same rules as the full loader."""
+    values = _load_values({"OPENAI_API_KEY": "openai_api_key"}, environment, env_file)
+    return SecretStr(values["openai_api_key"])
+
+
+def _load_values(
+    fields: Mapping[str, str], environment: Mapping[str, str], env_file: str | Path | None,
+) -> dict[str, str]:
     values: dict[str, str | None] = {}
     if env_file is not None:
         if not isinstance(env_file, (str, Path)):
@@ -56,14 +70,14 @@ def load_voice_credentials(
                 file_values = dotenv_values(stream=stream, interpolate=False)
         except (OSError, UnicodeError):
             raise VoiceConfigurationError("Unable to read configured environment file") from None
-        values.update({name: file_values.get(name) for name in _ENV_FIELDS})
+        values.update({name: file_values.get(name) for name in fields})
 
-    for name in _ENV_FIELDS:
+    for name in fields:
         if name in environment:
             values[name] = environment[name]
 
     validated: dict[str, str] = {}
-    for name, field in _ENV_FIELDS.items():
+    for name, field in fields.items():
         value = values.get(name)
         if not isinstance(value, str) or not value.strip():
             raise VoiceConfigurationError(f"{name} must be configured")
@@ -75,4 +89,4 @@ def load_voice_credentials(
             raise VoiceConfigurationError("TWILIO_ACCOUNT_SID has an invalid format")
         validated[field] = value
 
-    return VoiceCredentials(**validated)
+    return validated

@@ -25,7 +25,7 @@ def unknown_classification() -> Classification:
 
 
 class OpenAIProblemAssessor:
-    def __init__(self, client: Any, *, model: str) -> None:
+    def __init__(self, client: Any, *, model: str, reasoning_effort: str | None = None) -> None:
         if not isinstance(model, str) or not model.strip() or model != model.strip():
             raise ValueError("explicit backend classification model required")
         if not callable(getattr(client, "with_options", None)):
@@ -35,6 +35,9 @@ class OpenAIProblemAssessor:
         if not inspect.iscoroutinefunction(getattr(getattr(self._client, "responses", None), "parse", None)):
             raise ValueError("explicit async Responses parser required")
         self.model = model
+        # Reasoning models spend the small output limit on reasoning first; set
+        # "none" for those so classification finishes inside its time budget.
+        self._extra = {} if reasoning_effort is None else {"reasoning": {"effort": reasoning_effort}}
         categories = {name: sorted(values) for name, values in CONFIGURED_SUBCATEGORIES.items()}
         self._instructions = (
             "Classify a UK trade caller's raw problem for backend triage. "
@@ -58,6 +61,7 @@ class OpenAIProblemAssessor:
                         {"role": "system", "content": self._instructions},
                         {"role": "user", "content": raw_text},
                     ], text_format=Classification, store=False, max_output_tokens=300,
+                    **self._extra,
                 )
             if response.status != "completed" or response.error is not None or response.incomplete_details is not None:
                 return unknown_classification()
