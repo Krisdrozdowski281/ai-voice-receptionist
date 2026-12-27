@@ -7,6 +7,7 @@ validates the request. This module imports no telephony or provider SDK.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
@@ -33,6 +34,9 @@ class TrustedCallContext:
     session_id: str
     caller_utterance: str | None = None
     caller_phone: str | None = None
+    # Everything the caller said, used only to verify a different callback
+    # number. None means the server's own number is always used.
+    caller_words: str | None = None
 
 
 ContextProvider = Callable[[], TrustedCallContext | Awaitable[TrustedCallContext]]
@@ -62,7 +66,7 @@ async def invoke_pilot_tool(
         payload = dict(payload) if isinstance(payload, dict) else {}
         payload["session_id"] = context.session_id
         payload["raw_problem_text"] = "\n".join(backend.utterances)
-        payload["caller_phone"] = context.caller_phone or ""
+        payload["caller_phone"] = _callback_phone(payload.get("caller_phone"), context)
         # Tool results give the model only a yes/no safety flag, so it cannot
         # know the exact status or category. A wrong guess would lose the lead.
         payload["safety_status"] = backend.safety_status.value
@@ -70,3 +74,38 @@ async def invoke_pilot_tool(
         payload["problem_subcategory"] = backend.problem_subcategory.value
         forwarded["payload"] = payload
     return await backend.invoke(tool_name, forwarded)
+
+
+_DIGIT_WORDS = {
+    "zero": "0", "oh": "0", "o": "0", "nought": "0", "naught": "0", "one": "1", "two": "2",
+    "three": "3", "four": "4", "five": "5", "six": "6", "seven": "7", "eight": "8", "nine": "9",
+}
+_REPEATS = {"double": 2, "triple": 3, "treble": 3}
+
+
+def spoken_digits(text: str) -> str:
+    """Digits in the order said, including words such as "double seven"."""
+    digits, repeat = "", 1
+    for token in re.findall(r"\d|[a-z]+", text.casefold()):
+        if token in _REPEATS:
+            repeat = _REPEATS[token]
+            continue
+        digits += _DIGIT_WORDS.get(token, token if token.isdigit() else "") * repeat
+        repeat = 1
+    return digits
+
+
+def _callback_phone(supplied: Any, context: TrustedCallContext) -> str:
+    """Use a different UK number only if the caller actually said its digits.
+
+    A blank return makes BackendTools reject the lead, so the caller is asked
+    again instead of being told that a wrong number was saved.
+    """
+    known = context.caller_phone or ""
+    digits = re.sub(r"\D", "", supplied) if isinstance(supplied, str) else ""
+    if context.caller_words is None or not digits or digits == re.sub(r"\D", "", known):
+        return known
+    national = re.sub(r"^(?:0044|44|0)", "", digits)
+    if re.fullmatch(r"[1-9]\d{8,9}", national) and national in spoken_digits(context.caller_words):
+        return f"+44{national}"
+    return ""

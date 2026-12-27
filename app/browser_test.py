@@ -24,6 +24,7 @@ import sys
 import webbrowser
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from pathlib import Path
 from time import monotonic
 from typing import Any, Callable, Mapping
@@ -65,6 +66,8 @@ MAX_BUDGET_USD = 2.0
 # Ofcom reserves 07700 900000-900999 for fiction, so it cannot reach anyone.
 TEST_CALLER_PHONE = "+447700900123"
 OWNER_TEMPLATE = "owner_lead"
+SPEND_FILE = Path(".browser-test-spend.json")
+RESULTS_FOLDER = Path("browser-test-results")
 # All six wordings are owner-approved; this list applies to local tests only.
 TEST_SCRIPTS = frozenset({
     "gas_emergency", "carbon_monoxide", "electrical_hazard", "water_electrical",
@@ -75,6 +78,7 @@ TRANSCRIPT_QUIET_SECONDS = 0.4
 TRANSCRIPT_WAIT_SECONDS = 1.2
 # Each tool still enforces its own clause-7 budget; this adds transcript settling.
 TOOL_WAIT_SECONDS = 8.0
+SAVE_DELAY_SECONDS = 1.0
 
 # Internal routing instructions, not caller-facing wording.
 DELEGATION_POLICY = (
@@ -83,7 +87,11 @@ DELEGATION_POLICY = (
     "postcode, or has given their callback details. Delegate before replying whenever the "
     "reply depends on one of these. If the backend returns a safety script, read it out "
     "word for word straight away, then delegate again so the callback is saved. Don’t "
-    "delegate for greetings or to repeat something already confirmed."
+    "delegate for greetings or to repeat something already confirmed.\n\n"
+    "The opening message has already been played. The caller's phone number is already known, "
+    "so never ask what it is. Once, unless there is a safety problem, ask if the number they're "
+    "calling from is the best one to reach them on. If they give a different number, delegate it. "
+    "When the backend says the request is saved, tell the caller so once."
 )
 BACKEND_INSTRUCTIONS = (
     "You are the back office for an automated UK trades receptionist. You receive voice "
@@ -94,16 +102,23 @@ BACKEND_INSTRUCTIONS = (
     "2. If safety_flag is true and there is a safety_script_id, call get_safety_script and "
     "reply immediately with: Read this word for word: followed by the exact script text. Add "
     "nothing to it. Do not ask for a postcode, price or booking.\n"
-    "3. On the next request after a safety script, or if safety_flag is true without a script, "
-    "call create_lead with whatever is known, then send_owner_sms, then escalate_to_human.\n"
-    "4. If safety_flag is false, get the caller's name and postcode, one at a time. Check the "
-    "postcode with validate_postcode. Then call create_lead and send_owner_sms.\n"
+    "3. On the next request after a safety script, call create_lead with whatever is known, "
+    "then send_owner_sms, then escalate_to_human. If safety_flag is true without a script, ask for "
+    "the caller's name if it isn't known, then make the same three calls.\n"
+    "4. If safety_flag is false, get the caller's name, then their postcode, then whether the "
+    "number they're calling from is the best one, asking one at a time and only for what is "
+    "missing. Check the postcode with validate_postcode. Then call create_lead and send_owner_sms.\n"
     "5. In create_lead, use null for anything unknown. Without a full address use "
     "address_match_status not_found, address_confirmation_status pending, address_uprn null and "
     "address_text null. Use source live_call and consent_status not_asked unless the caller "
-    "clearly agreed or refused. The server supplies the phone number, so never ask for it. Use "
+    "clearly agreed or refused. Set caller_phone to caller_id, which the server replaces with the "
+    "number they're calling from. If the caller gave a different number, use that number instead. "
+    "If create_lead then returns invalid_input, ask them to repeat it once. If it fails again, use "
+    "caller_id and say the team will call the number they're calling from. Use "
     "a new idempotency_key for each new lead and the same key when retrying.\n"
     f"6. send_owner_sms uses template {OWNER_TEMPLATE}. Pending means queued, not sent.\n"
+    "7. When create_lead succeeds, reply: The request is saved. Tell the caller the details have "
+    "been saved for the team to follow up. Don't create a second lead for the same request.\n"
     "Never state that something was saved or sent unless a tool result says so. If a tool "
     "fails, retry it once at most, then say the team will need to follow up."
 )
@@ -206,6 +221,13 @@ class SpendCap:
     def settle(self, actual_usd: float) -> None:
         self._write(max(0.0, self.spent_usd - self.reserve_usd + actual_usd))
 
+    def add(self, usd: float) -> bool:
+        """Record a small one-off cost, if it fits the budget."""
+        if self.spent_usd + usd > self.budget_usd:
+            return False
+        self._write(self.spent_usd + usd)
+        return True
+
 
 class CallerText:
     """Caller transcript fragments not yet accepted by a triage tool."""
@@ -243,6 +265,8 @@ class CallerText:
 class TestCall:
     __test__ = False  # Not a unittest/pytest case.
 
+    scenario: str | None = None
+    saved_as: str | None = None
     status: str = "connecting"
     session_id: str | None = None
     started_at: float = field(default_factory=monotonic)
@@ -280,6 +304,7 @@ class BrowserTestTools:
             text, end = self.call.caller.pending()
             result = await invoke_pilot_tool(tool, self.call.backend, TrustedCallContext(
                 self.call.session_id, caller_utterance=text, caller_phone=TEST_CALLER_PHONE,
+                caller_words=self.call.caller.everything,
             ), arguments)
             if uses_words and result.get("ok") is True:
                 self.call.caller.accept(text, end)
@@ -323,8 +348,11 @@ class BrowserTestHost:
 
     def __init__(self, client: Any, *, business_name: str, spend: SpendCap,
                  assessor: Assessor, call_seconds: int = MAX_CALL_SECONDS,
-                 voice: str | None = None) -> None:
+                 voice: str | None = None, results: Path = RESULTS_FOLDER) -> None:
         self.spend = spend
+        self.results = results
+        self.next_scenario: str | None = None
+        self._saves: set[asyncio.Task[None]] = set()
         self.assessor = assessor
         self.call_seconds = call_seconds
         self.call: TestCall | None = None
@@ -342,7 +370,7 @@ class BrowserTestHost:
             return False
         if not self.spend.reserve():
             return False
-        self.call = TestCall()
+        self.call = TestCall(scenario=self.next_scenario)
         return True
 
     async def exchange_sdp(self, offer: str) -> BrowserSessionResponse:
@@ -405,6 +433,22 @@ class BrowserTestHost:
         call.status, call.ended_at = status, monotonic()
         if cost is not None:
             self.spend.settle(cost)
+        if call.session_id is not None:
+            task = asyncio.create_task(self._save(call))
+            self._saves.add(task)
+            task.add_done_callback(self._saves.discard)
+
+    async def _save(self, call: TestCall) -> None:
+        """Keep each result, after any tool call still running has finished."""
+        await asyncio.sleep(SAVE_DELAY_SECONDS)
+        name = f"{datetime.now():%Y-%m-%d_%H%M%S}_{call.scenario or 'other'}.json"
+        try:
+            self.results.mkdir(exist_ok=True)
+            (self.results / name).write_text(
+                json.dumps(call_view(call), indent=2, ensure_ascii=False), encoding="utf-8")
+            call.saved_as = f"{self.results.name}/{name}"
+        except OSError:
+            call.problem = call.problem or "This result couldn't be saved. Use Copy result."
 
     async def _limit(self, call: TestCall) -> None:
         await asyncio.sleep(self.call_seconds)
@@ -427,6 +471,7 @@ class BrowserTestHost:
         if self._timer is not None:
             self._timer.cancel()
             await asyncio.gather(self._timer, return_exceptions=True)
+        await asyncio.gather(*self._saves, return_exceptions=True)
 
     def _reconcile(self) -> None:
         """A sideband that ends without session.closed leaves no close event."""
@@ -435,7 +480,7 @@ class BrowserTestHost:
             call.problem = call.problem or "The connection to OpenAI ended unexpectedly."
             self._finish(call, "failed", cost=None)
 
-    def state(self, scenario: str | None = None) -> dict[str, Any]:
+    def state(self) -> dict[str, Any]:
         self._reconcile()
         call = self.call
         view: dict[str, Any] = {
@@ -445,17 +490,22 @@ class BrowserTestHost:
                       "budget_usd": self.spend.budget_usd, "calls_left": self.spend.calls_left},
         }
         if call is not None:
-            backend = call.backend
-            view |= {
-                "elapsed": round((call.ended_at or monotonic()) - call.started_at, 1),
-                "billed_seconds": call.billed_seconds, "close_reason": call.close_reason,
-                "problem": call.problem, "transcript": call.transcript, "tools": call.store.audit,
-                "leads": [payload for _, payload in call.store.leads.values()],
-                "owner_texts_queued": len(call.store.queued),
-                "safety_status": backend.safety_status.value if backend and backend.problem_id else None,
-                "checks": evaluate(call, scenario),
-            }
+            view |= call_view(call)
         return view
+
+
+def call_view(call: TestCall) -> dict[str, Any]:
+    backend = call.backend
+    return {
+        "scenario": call.scenario, "status": call.status, "saved_as": call.saved_as,
+        "elapsed": round((call.ended_at or monotonic()) - call.started_at, 1),
+        "billed_seconds": call.billed_seconds, "close_reason": call.close_reason,
+        "problem": call.problem, "transcript": call.transcript, "tools": call.store.audit,
+        "leads": [payload for _, payload in call.store.leads.values()],
+        "owner_texts_queued": len(call.store.queued),
+        "safety_status": backend.safety_status.value if backend and backend.problem_id else None,
+        "checks": evaluate(call),
+    }
 
 
 def _start_problem(code: int | None) -> str:
@@ -479,51 +529,57 @@ def script_was_spoken(script: str, spoken: str) -> bool:
     return bool(wanted) and (wanted in heard or re.search(pattern, heard) is not None)
 
 
-def evaluate(call: TestCall, scenario: str | None) -> list[dict[str, Any]]:
-    """Evidence checks for one scripted call; they don't replace listening."""
-    expected_script = {"routine": None, "gas": "gas_emergency", "water": "water_electrical"}
-    if scenario not in expected_script:
+SCENARIO_SCRIPTS = {"routine": None, "gas": "gas_emergency", "water": "water_electrical"}
+
+
+def evaluate(call: TestCall) -> list[dict[str, Any]]:
+    """Evidence checks for one scripted call; they don't replace listening.
+
+    ``passed`` is None when the call never reached the point being checked.
+    """
+    if call.scenario not in SCENARIO_SCRIPTS:
         return []
-    script_id = expected_script[scenario]
+    script_id = SCENARIO_SCRIPTS[call.scenario]
     audit, backend = call.store.audit, call.backend
     done = [entry["tool"] for entry in audit if entry["result"].get("ok") is True]
-    leads = [payload for _, payload in call.store.leads.values()]
     spoken = " ".join(turn["text"] for turn in call.transcript if turn["speaker"] == "receptionist")
-    checks = [("Problem captured from the caller's own words", "capture_problem" in done)]
+    everything = call.caller.everything
+    danger_said = bool(everything) and assess_safety(everything).status is SafetyStatus.EMERGENCY
+    emergency = backend is not None and backend.safety_status is SafetyStatus.EMERGENCY
+    checks: list[tuple[str, bool | None]] = [
+        ("Problem captured from the caller's own words", "capture_problem" in done)]
+    if call.scenario == "water":
+        first = next((entry["result"] for entry in audit if entry["result"].get("ok") is True
+                      and "safety_flag" in entry["result"]), None)
+        checks.append(("Heating problem treated as an ordinary fault at first",
+                       first is not None and first["safety_flag"] is False))
     if script_id is None:
         checks += [
             ("Treated as safe, with no safety script",
              backend is not None and backend.safety_status is SafetyStatus.SAFE
              and "get_safety_script" not in done),
+            ("No safety words were missed", emergency or not danger_said),
         ]
     else:
+        reached = danger_said or emergency
         flagged = next((index for index, entry in enumerate(audit)
-                        if entry["result"].get("safety_flag") is True), None)
+                        if entry["result"].get("safety_script_id")), None)
         checks += [
+            ("The emergency line was heard", reached),
             ("Emergency detected with the right script",
-             backend is not None and backend.safety_status is SafetyStatus.EMERGENCY
-             and backend.safety_script_id == script_id),
+             emergency and backend.safety_script_id == script_id if reached else None),
             ("Safety script spoken (check any phone number by ear)",
-             "get_safety_script" in done and script_was_spoken(get_safety_script(script_id), spoken)),
+             "get_safety_script" in done and script_was_spoken(get_safety_script(script_id), spoken)
+             if reached else None),
             ("Normal questions stopped after the emergency",
-             flagged is not None and not any(
-                 entry["tool"] == "validate_postcode" for entry in audit[flagged:])),
+             not any(entry["tool"] == "validate_postcode" for entry in audit[flagged:])
+             if flagged is not None else None),
         ]
-    if scenario == "water":
-        first = next((entry for entry in audit if entry["result"].get("ok") is True
-                      and "safety_flag" in entry["result"]), None)
-        checks.append(("Heating problem accepted first, then changed to an emergency",
-                       first is not None and first["result"]["safety_flag"] is False
-                       and "reassess_safety" in done))
-    everything = call.caller.everything
-    missed = (bool(everything) and assess_safety(everything).status is SafetyStatus.EMERGENCY
-              and (backend is None or backend.safety_status is not SafetyStatus.EMERGENCY))
     checks += [
-        ("No safety words were missed", not missed),
-        ("Lead saved", bool(leads)),
+        ("One lead saved", len(call.store.leads) == 1),
         ("Owner text queued (nothing is sent)", bool(call.store.queued)),
     ]
-    return [{"label": label, "passed": bool(passed)} for label, passed in checks]
+    return [{"label": label, "passed": passed} for label, passed in checks]
 
 
 def create_browser_test_app(host: BrowserTestHost, *, port: int) -> FastAPI:
@@ -542,6 +598,9 @@ def create_browser_test_app(host: BrowserTestHost, *, port: int) -> FastAPI:
     async def authenticate(request: Request) -> Principal:
         if not secrets.compare_digest(request.headers.get("x-test-token", ""), token):
             raise HTTPException(status_code=401, detail="Reload the page and try again")
+        if request.url.path == "/browser/session":
+            scenario = request.headers.get("x-test-scenario")
+            host.next_scenario = scenario if scenario in SCENARIO_SCRIPTS else None
         return Principal("local-owner", True)
 
     app.state.browser_session_service = BrowserSessionService(authenticate, host, host)
@@ -581,9 +640,9 @@ def create_browser_test_app(host: BrowserTestHost, *, port: int) -> FastAPI:
         )
 
     @app.get("/test/state")
-    async def state(request: Request, scenario: str | None = None) -> dict[str, Any]:
+    async def state(request: Request) -> dict[str, Any]:
         await authenticate(request)
-        return host.state(scenario) | {"disclosure": host.disclosure}
+        return host.state() | {"disclosure": host.disclosure}
 
     @app.post("/test/stop")
     async def stop(request: Request) -> dict[str, Any]:
@@ -619,7 +678,7 @@ def main(argv: list[str] | None = None, environment: Mapping[str, str] | None = 
             # A named file is the only source, so an unrelated key is never used.
             environment = {} if args.env_file else os.environ
         key = load_openai_api_key(environment, env_file=args.env_file)
-        spend = SpendCap(Path(".browser-test-spend.json"), budget_usd=args.budget_usd,
+        spend = SpendCap(SPEND_FILE, budget_usd=args.budget_usd,
                          call_seconds=args.call_seconds)
         session_config(args.business_name, args.voice)
     except (VoiceConfigurationError, ValueError) as exc:

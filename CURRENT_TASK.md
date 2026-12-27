@@ -1,5 +1,19 @@
 # Current Task
 
+## Fixes after the first real browser calls (Claude, 2026-12-27)
+
+**Scope (owner-approved, including the safety classifier change):** phone number handling, saved confirmation, classifier instructions, a classifier check, and saved results. Safety script wording and fixed emergency rules unchanged.
+
+**Evidence:** the owner supplied one result ("water", 2026-12-21, 86 billed seconds). The radiator fault was classified `unknown`, the lead was saved without name or postcode, and the voice asked for a phone number three times. The emergency line was not said, so escalation was not tested. Results for the other two scenarios were not kept.
+
+**Changed:** `app/openai_problem_assessor.py`, `app/backend_tools.py`, `app/pilot_tools.py`, `app/browser_test.py`, `app/browser_test_page.{html,css,mjs}`, new `app/classifier_check.py` and `check-safety-classifier.cmd`, tests, `.gitignore`, `HANDOVER.md`.
+
+**Checks:** full suite 459 tests, OK, 22 skipped (PostgreSQL); `compileall` and `git diff --check` passed; page driven in Chrome against a fake OpenAI side. The new classifier instructions have **not** been run against the real model.
+
+**Open:** owner runs the classifier check, then repeats all three calls; phone provider choice.
+
+---
+
 ## Browser voice test (Claude, 2026-12-21)
 
 **Scope (owner-approved plan):** A loopback page to talk to the receptionist through the microphone, reusing the existing voice, triage and lead code with in-memory storage. Limits: 3 minutes per call, $2 total. The owner adds the key and makes the calls. No phone provider, database, text message, deployment or pilot authority.

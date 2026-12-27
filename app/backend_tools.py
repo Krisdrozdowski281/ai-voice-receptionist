@@ -155,7 +155,13 @@ class BackendTools:
         except Exception:
             return ToolFailure(reason=FailureReason.UNAVAILABLE).model_dump(mode="json")
 
-    async def _classify(self, raw_text: str) -> tuple[Classification, str | None]:
+    async def _classify(
+        self, raw_text: str, earlier: tuple[str, ...] = (),
+    ) -> tuple[Classification, str | None]:
+        """Fixed rules judge the new words; the model also sees earlier ones.
+
+        A detail such as "since Tuesday" means nothing without its problem.
+        """
         deterministic = assess_safety(raw_text)
         self.priority = self.priority or deterministic.priority
         default = Classification(
@@ -167,7 +173,8 @@ class BackendTools:
             return default.model_copy(update={"safety_status": deterministic.status}), deterministic.safety_script_id
         if self.assessor is None:
             return default, None
-        classified = Classification.model_validate((await self.assessor.classify(raw_text)).model_dump())
+        classified = Classification.model_validate((await self.assessor.classify(
+            "\n".join((*earlier, raw_text)))).model_dump())
         if not classified.valid_category():
             raise ValueError("invalid configured subcategory")
         if deterministic.status is SafetyStatus.SAFETY_CONCERN:
@@ -201,7 +208,8 @@ class BackendTools:
                 )
                 script_id = self.safety_script_id
             else:
-                classified, script_id = await self._classify(request.raw_text)
+                classified, script_id = await self._classify(
+                    request.raw_text, self.utterances if self.problem_id is not None else ())
             problem_id = self.problem_id or str(uuid4())
             if self.problem_id is None:
                 self.utterances = (request.raw_text,)
@@ -237,7 +245,7 @@ class BackendTools:
             if previous.status is SafetyStatus.EMERGENCY:
                 status, script_id = previous.status, previous.script_id
             else:
-                classified, script_id = await self._classify(request.new_utterance)
+                classified, script_id = await self._classify(request.new_utterance, previous.utterances)
                 status = classified.safety_status
             updated = await self.problems.append(request.problem_id, request.new_utterance, status, script_id,
                                                  priority=self.priority or previous.priority)

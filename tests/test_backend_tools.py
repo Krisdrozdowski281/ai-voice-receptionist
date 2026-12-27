@@ -406,6 +406,22 @@ class BackendTests(unittest.IsolatedAsyncioTestCase):
             {"ok": False, "reason": "unavailable"},
         )
 
+    async def test_added_detail_is_classified_with_its_problem(self):
+        seen = []
+
+        class Recording:
+            async def classify(self, text):
+                seen.append(text)
+                return Classification(category="plumbing", subcategory="tap", safety_status="safe")
+        self.backend.assessor = Recording()
+        result = await self.backend.invoke("capture_problem", {"session_id": "s", "raw_text": "tap drips"})
+        await self.backend.invoke("reassess_safety", {
+            "problem_id": result["problem_id"], "new_utterance": "since Tuesday"})
+        await self.backend.invoke("capture_problem", {"session_id": "s", "raw_text": "upstairs"})
+        captured = "  Tap dripping  \ntap drips"  # The first line comes from setUp.
+        self.assertEqual(seen, [
+            captured, f"{captured}\nsince Tuesday", f"{captured}\nsince Tuesday\nupstairs"])
+
     async def test_classifier_exception_is_sanitised(self):
         class Broken:
             async def classify(self, text):

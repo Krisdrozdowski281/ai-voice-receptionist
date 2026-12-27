@@ -21,7 +21,7 @@ button:disabled { opacity: .5; cursor: default; } :focus-visible { outline: 3px 
 ol, ul { list-style: none; margin: 0; padding: 0; } #transcript { display: grid; gap: 10px; max-height: 65vh; overflow-y: auto; }
 #transcript li { padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); overflow-wrap: anywhere; } #transcript .caller { background: var(--caller); }
 #transcript b { display: block; font-size: .8rem; color: var(--soft); }
-#checks li { padding: 3px 0 3px 70px; text-indent: -70px; } #checks b { display: inline-block; width: 70px; text-indent: 0; color: var(--soft); }
+#checks li { padding: 3px 0 3px 92px; text-indent: -92px; } #checks b { display: inline-block; width: 92px; text-indent: 0; color: var(--soft); }
 #checks .pass b { color: var(--good); } #checks .fail b { color: var(--bad); }
 #tools li { padding: 2px 0; } dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 14px; } dt { color: var(--soft); } dd { margin: 0; overflow-wrap: anywhere; }
 .empty { color: var(--soft); }

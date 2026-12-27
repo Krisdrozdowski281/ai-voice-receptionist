@@ -12,3 +12,4 @@ build/
 !.env.example
 .browser-test-spend.json
 .browser-test-spend.tmp
+browser-test-results/

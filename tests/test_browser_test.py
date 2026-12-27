@@ -8,6 +8,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import httpx
 from openai.types.live import (
@@ -115,13 +116,17 @@ class BrowserTestCase(unittest.IsolatedAsyncioTestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.path = Path(folder.name) / "spend.json"
+        self.results = Path(folder.name) / "results"
+        delay = patch.object(browser_test, "SAVE_DELAY_SECONDS", 0)
+        delay.start()
+        self.addCleanup(delay.stop)
         self.openai = FakeOpenAI()
         self.build()
 
     def build(self, **options):
         self.spend = SpendCap(self.path, budget_usd=options.pop("budget", 2.0), call_seconds=180)
         self.host = BrowserTestHost(self.openai, business_name="Test Plumbing", spend=self.spend,
-                                    assessor=Assessor(), **options)
+                                    assessor=Assessor(), results=self.results, **options)
         self.app = create_browser_test_app(self.host, port=PORT)
         self.http = httpx.AsyncClient(transport=httpx.ASGITransport(self.app), base_url=BASE)
 
@@ -129,12 +134,12 @@ class BrowserTestCase(unittest.IsolatedAsyncioTestCase):
         page = (await self.http.get("/")).text
         return {"X-Test-Token": page.split('name="test-token" content="')[1].split('"')[0]}
 
-    async def start(self):
-        self.headers = await self.token()
+    async def start(self, scenario="routine"):
+        self.headers = await self.token() | {"X-Test-Scenario": scenario}
         return await self.http.post("/browser/session", json={"sdp": "v=0 offer"}, headers=self.headers)
 
-    def passed(self, scenario):
-        return {check["label"]: check["passed"] for check in self.host.state(scenario)["checks"]}
+    def passed(self):
+        return {check["label"]: check["passed"] for check in self.host.state()["checks"]}
 
     async def finish(self):
         for _ in range(100):
@@ -157,34 +162,34 @@ class BrowserTestCase(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["raw_text"], "My kitchen tap's dripping")
         self.assertFalse(result["safety_flag"])
         await self.save_lead()
-        self.assertTrue(all(self.passed("routine").values()), self.passed("routine"))
+        self.assertTrue(all(self.passed().values()), self.passed())
         lead = self.host.state()["leads"][0]
         self.assertEqual((lead["caller_phone"], lead["problem_subcategory"]), ("+447700900123", "tap"))
 
     async def test_gas_call_reads_fixed_script_and_saves_emergency_lead(self):
-        await self.start()
+        await self.start("gas")
         self.openai.heard("I can smell gas near the boiler.")
         result = await self.openai.tool("capture_problem", raw_text="x", session_id="x")
         self.assertEqual(result["safety_script_id"], "gas_emergency")
         script = await self.openai.tool("get_safety_script", safety_script_id="wrong")
         self.assertEqual(script["script_text"], get_safety_script("gas_emergency"))
-        self.assertFalse(self.passed("gas")["Safety script spoken (check any phone number by ear)"])
+        self.assertFalse(self.passed()["Safety script spoken (check any phone number by ear)"])
         self.openai.spoke("National Gas Emergency: oh eight hundred, one one one, nine nine nine. "
                           "Do not operate electrical switches.")
         # The model wrongly claims "safe"; the backend's status is the one saved.
         await self.save_lead()
         self.assertEqual(self.host.state()["leads"][0]["safety_status"], "emergency")
-        self.assertTrue(all(self.passed("gas").values()), self.passed("gas"))
+        self.assertTrue(all(self.passed().values()), self.passed())
 
     async def test_mid_call_reveal_changes_to_emergency(self):
-        await self.start()
+        await self.start("water")
         self.openai.heard("The radiator's not heating up properly.")
         await self.openai.tool("capture_problem", raw_text="x", session_id="x")
         self.openai.heard(" Actually, there's water coming through the ceiling light now.")
         result = await self.openai.tool("reassess_safety", problem_id="x", new_utterance="all fine")
         self.assertEqual(result["safety_script_id"], "water_electrical")
-        checks = self.passed("water")
-        self.assertTrue(checks["Heating problem accepted first, then changed to an emergency"])
+        checks = self.passed()
+        self.assertTrue(checks["Heating problem treated as an ordinary fault at first"])
         self.assertTrue(checks["Emergency detected with the right script"])
 
     async def test_words_arriving_during_a_tool_call_are_still_checked(self):
@@ -201,7 +206,7 @@ class BrowserTestCase(unittest.IsolatedAsyncioTestCase):
         await self.openai.tool("capture_problem", raw_text="x", session_id="x")
         self.openai.heard(" And I can smell gas.")
         await asyncio.sleep(0.05)
-        self.assertFalse(self.passed("routine")["No safety words were missed"])
+        self.assertFalse(self.passed()["No safety words were missed"])
 
     async def test_page_cannot_see_tools_and_config_has_no_phone_format(self):
         await self.start()
@@ -255,6 +260,44 @@ class BrowserTestCase(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.http.get("/", headers={"Host": "evil.example"})).status_code, 403)
         self.assertEqual((await self.http.get("/", headers={"Origin": "http://evil.example"})).status_code, 403)
         self.assertEqual(self.openai.created, [])
+
+    async def test_unfinished_water_call_is_marked_not_tested(self):
+        """The first real call ended before the emergency line was said."""
+        await self.start("water")
+        self.openai.heard(" I'm properly")
+        self.openai.heard(" The radiator's not heating up properly")
+        await self.openai.tool("capture_problem", raw_text="x", session_id="x")
+        checks = self.passed()
+        self.assertTrue(checks["Heating problem treated as an ordinary fault at first"])
+        self.assertIs(checks["The emergency line was heard"], False)
+        for label in ("Emergency detected with the right script", "Normal questions stopped after the emergency",
+                      "Safety script spoken (check any phone number by ear)"):
+            self.assertIsNone(checks[label])
+
+    async def test_different_number_is_saved_only_if_the_caller_said_it(self):
+        await self.start()
+        self.openai.heard("Tap dripping. Call me on oh double seven double oh, nine hundred")
+        await self.openai.tool("capture_problem", raw_text="x", session_id="x")
+        invented = await self.openai.tool(
+            "create_lead", payload=LEAD | {"caller_phone": "07700900456"}, idempotency_key="k0")
+        self.assertEqual(invented["reason"], "invalid_input")
+        self.openai.heard(" Sorry, 07700 900 four five six")
+        lead = await self.openai.tool(
+            "create_lead", payload=LEAD | {"caller_phone": "07700 900456"}, idempotency_key="k1")
+        self.assertTrue(lead["ok"])
+        self.assertEqual(self.host.state()["leads"][0]["caller_phone"], "+447700900456")
+
+    async def test_each_finished_call_is_saved_to_its_own_file(self):
+        for scenario in ("gas", "../../evil"):
+            await self.start(scenario)
+            self.openai.heard("Hello")
+            self.openai.closed("close_requested", 10)
+            await self.finish()
+            await self.host.shutdown()
+        names = sorted(path.name.split("_", 2)[2] for path in self.results.iterdir())
+        self.assertEqual(names, ["gas.json", "other.json"])
+        saved = json.loads(next(self.results.glob("*gas.json")).read_text(encoding="utf-8"))
+        self.assertEqual(saved["transcript"], [{"speaker": "caller", "text": "Hello"}])
 
     async def test_stopping_the_server_ends_a_live_call(self):
         await self.start()

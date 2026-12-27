@@ -6,7 +6,6 @@ const headers = { "X-Test-Token": document.querySelector('meta[name="test-token"
 let audio = null;
 let starting = false;
 let latest = {};
-let played = ""; // The test the current result belongs to.
 
 const TOOL_NAMES = {
   capture_problem: "Captured the problem", reassess_safety: "Re-checked safety",
@@ -43,7 +42,7 @@ function speak(text) {
 
 async function exchange(sdp) {
   const response = await fetch("/browser/session", {
-    method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ sdp }),
+    method: "POST", headers: { ...headers, "Content-Type": "application/json", "X-Test-Scenario": scenario() }, body: JSON.stringify({ sdp }),
   });
   if (!response.ok) throw new Error((await response.json()).detail);
   return response.json();
@@ -51,7 +50,6 @@ async function exchange(sdp) {
 
 async function start() {
   starting = true;
-  played = scenario();
   showProblem(null);
   let microphone;
   try {
@@ -114,7 +112,7 @@ function render() {
   }
   $("time").textContent = latest.elapsed === undefined ? "" : `${clock(latest.elapsed)} of ${clock(latest.limit_seconds)}`;
   if (latest.problem) showProblem(latest.problem);
-  if (latest.status === "closed" && !starting) setStatus("Call ended.");
+  if (latest.status === "closed" && !starting) setStatus(latest.saved_as ? `Call ended. Result saved in ${latest.saved_as}` : "Call ended.");
 
   const list = $("transcript");
   const following = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
@@ -127,9 +125,9 @@ function render() {
   if (following) list.scrollTop = list.scrollHeight;
 
   $("checks").replaceChildren(...(latest.checks ?? []).map(({ label, passed }) => {
-    const row = element("li", undefined, live ? "" : passed ? "pass" : "fail");
+    const row = element("li", undefined, live || passed === null ? "" : passed ? "pass" : "fail");
     // Mid-call a missing step may simply not have happened yet.
-    row.append(element("b", passed && live ? "So far" : live ? "Not yet" : passed ? "Pass" : "Fail"), label);
+    row.append(element("b", passed && live ? "So far" : live ? "Not yet" : passed === null ? "Not tested" : passed ? "Pass" : "Fail"), label);
     return row;
   }));
   if (!$("checks").children.length) $("checks").append(element("li", "Results appear during a call.", "empty"));
@@ -140,14 +138,14 @@ function render() {
   $("lead").replaceChildren(...(lead ? [
     ["Problem", lead.raw_problem_text], ["Type", `${lead.problem_category}, ${lead.problem_subcategory}`],
     ["Urgency", lead.urgency], ["Safety", lead.safety_status], ["Name", lead.caller_name ?? "not given"],
-    ["Postcode", lead.postcode_normalised ?? "not given"], ["Phone", `${lead.caller_phone} (test number)`],
+    ["Postcode", lead.postcode_normalised ?? "not given"], ["Phone", lead.caller_phone === "+447700900123" ? `${lead.caller_phone} (test number)` : lead.caller_phone],
   ].flatMap(([name, value]) => [element("dt", name), element("dd", value)]) : [element("dd", "None yet.", "empty")]));
   $("copy").hidden = live || !latest.transcript?.length;
 }
 
 async function refresh() {
   try {
-    const response = await fetch(`/test/state?scenario=${played}`, { headers });
+    const response = await fetch("/test/state", { headers });
     if (!response.ok) throw new Error();
     latest = await response.json();
     render();
@@ -161,7 +159,7 @@ $("start").addEventListener("click", start);
 $("stop").addEventListener("click", stop);
 $("copy").addEventListener("click", async () => {
   const { disclosure, ...result } = latest;
-  await navigator.clipboard.writeText(JSON.stringify({ scenario: played, ...result }, null, 2));
+  await navigator.clipboard.writeText(JSON.stringify(result, null, 2));
   $("copy").textContent = "Copied";
   setTimeout(() => { $("copy").textContent = "Copy result"; }, 2000);
 });
